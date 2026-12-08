@@ -38,7 +38,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.tokikey.android.BuildConfig
+import cn.tokikey.android.core.AppUpdateInfo
 import cn.tokikey.android.core.SyncConfig
+import cn.tokikey.android.core.UpdateChecker
 import cn.tokikey.android.data.AndroidSettings
 import cn.tokikey.android.data.ChangeLogEntry
 import java.text.SimpleDateFormat
@@ -48,6 +50,7 @@ import java.util.Locale
 @Composable
 fun AppearanceDialog(
     settings: AndroidSettings,
+    maxColumns: Int = 3,
     onUpdate: (AndroidSettings) -> Unit,
     onPickWallpaper: () -> Unit,
     onClearWallpaper: () -> Unit,
@@ -89,7 +92,7 @@ fun AppearanceDialog(
 
                 Text("列表列数与展示形式", fontSize = 12.sp, color = Color.Gray)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(1, 2, 3).forEach { col ->
+                    (1..maxColumns.coerceIn(3, 5)).forEach { col ->
                         FilterChip(
                             selected = settings.columns == col,
                             onClick = { onUpdate(settings.copy(columns = col)) },
@@ -520,5 +523,98 @@ fun ChangeLogsDialog(
             { TextButton(onClick = onClear) { Text("清空记录", color = Color(0xFFE84545)) } }
         } else null,
         confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
+    )
+}
+
+@Composable
+fun AppUpdateDialog(
+    checking: Boolean,
+    info: AppUpdateInfo?,
+    errorMessage: String?,
+    onRetry: () -> Unit,
+    onOpenUrl: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                when {
+                    !BuildConfig.ALLOW_NETWORK -> "版本与更新（纯离线版）"
+                    checking -> "正在检查更新…"
+                    info?.hasUpdate == true -> "发现新版本 v${info.latestVersion}"
+                    else -> "检查更新"
+                },
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("当前版本：v${BuildConfig.VERSION_NAME}", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                when {
+                    !BuildConfig.ALLOW_NETWORK -> {
+                        Text(
+                            "当前安装的是纯离线零联网版（清单无 INTERNET 权限），无法在应用内联网检查更新。\n如需升级，请手动用浏览器访问 GitHub Releases 页面下载新安装包。",
+                            fontSize = 12.5.sp,
+                            color = Color.Gray,
+                        )
+                    }
+                    checking -> {
+                        Text("正在从 GitHub (${UpdateChecker.REPO_SLUG}) 获取最新发布版本…", fontSize = 12.5.sp, color = Color.Gray)
+                    }
+                    errorMessage != null -> {
+                        Text("检查失败：$errorMessage", fontSize = 12.5.sp, color = Color(0xFFE84545))
+                        Text("你也可以直接点击下方按钮用浏览器打开 GitHub Releases 查看。", fontSize = 12.sp, color = Color.Gray)
+                    }
+                    info != null && info.hasUpdate -> {
+                        Text("最新正式版：v${info.latestVersion}", fontSize = 13.sp, color = Color(0xFF2FA866), fontWeight = FontWeight.SemiBold)
+                        if (info.releaseNotes.isNotBlank()) {
+                            HorizontalDivider()
+                            Text(info.releaseNotes.take(900), fontSize = 12.sp, color = Color.Gray)
+                        }
+                    }
+                    info != null -> {
+                        Text("当前已是 GitHub 最新正式版（v${info.latestVersion}），无需更新。", fontSize = 12.5.sp, color = Color(0xFF2FA866))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            when {
+                !BuildConfig.ALLOW_NETWORK -> {
+                    Button(onClick = { onOpenUrl(UpdateChecker.RELEASES_PAGE_URL) }) { Text("打开 GitHub") }
+                }
+                info?.hasUpdate == true -> {
+                    Button(onClick = { onOpenUrl(info.downloadUrl) }) { Text("前往下载") }
+                }
+                errorMessage != null -> {
+                    Button(onClick = onRetry) { Text("重试") }
+                }
+                else -> {
+                    TextButton(onClick = onDismiss) { Text("关闭") }
+                }
+            }
+        },
+        dismissButton = {
+            when {
+                info?.hasUpdate == true -> {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = { onOpenUrl(info.releaseUrl) }) { Text("Release 页") }
+                        TextButton(onClick = onDismiss) { Text("稍后") }
+                    }
+                }
+                errorMessage != null -> {
+                    TextButton(onClick = { onOpenUrl(UpdateChecker.RELEASES_PAGE_URL) }) { Text("打开 GitHub") }
+                }
+                !BuildConfig.ALLOW_NETWORK -> {
+                    TextButton(onClick = onDismiss) { Text("关闭") }
+                }
+                else -> null
+            }
+        },
     )
 }

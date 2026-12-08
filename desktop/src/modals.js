@@ -702,6 +702,18 @@ export function openSecurityModal(ctx) {
     el("option", { value: "60", textContent: "60 秒后清空", selected: s.clipboard_clear_sec === 60 }),
   ]);
   const fNext = el("input", { type: "checkbox", checked: s.show_next_code !== false });
+  const fAutostart = el("input", { type: "checkbox", checked: Boolean(b.autostart_enabled) });
+  fAutostart.addEventListener("change", async () => {
+    try {
+      const saved = await invoke("set_autostart", { enable: fAutostart.checked });
+      fAutostart.checked = Boolean(saved);
+      ctx.bootstrap.autostart_enabled = Boolean(saved);
+      ctx.toast(saved ? "已开启 Windows 开机自启（启动后静默驻留托盘）" : "已关闭 Windows 开机自启");
+    } catch (err) {
+      fAutostart.checked = !fAutostart.checked;
+      ctx.toast(String(err));
+    }
+  });
   const fPass = el("input", { type: "password", placeholder: "设置或更换主密码（至少 4 位）" });
 
   const body = el("div", { className: "form-stack" }, [
@@ -749,9 +761,17 @@ export function openSecurityModal(ctx) {
       el("span", { textContent: "倒计时剩余 ≤ 5 秒时预览下一周期验证码" }),
       fNext,
     ]),
+    el("label", { className: "row-between", style: "cursor:pointer" }, [
+      el("span", { textContent: "开机自启（登录 Windows 时自动静默驻留系统托盘）" }),
+      fAutostart,
+    ]),
     el("div", { className: "row-between" }, [
       el("span", { textContent: `快捷列表全局热键：${s.quick_hotkey || "已禁用"}` }),
       el("button", { type: "button", className: "secondary-btn", textContent: "修改快捷键与托盘…", onClick: () => openHotkeyModal(ctx) }),
+    ]),
+    el("div", { className: "row-between" }, [
+      el("span", { textContent: `当前版本：v${b.app_version || "1.5.0"}（启动时自动从 GitHub 检查更新）` }),
+      el("button", { type: "button", className: "secondary-btn", textContent: "立即检查更新", onClick: () => openUpdateModal(ctx) }),
     ]),
     el("p", { className: "muted", textContent: `本地数据目录：${b.data_dir}（在程序同目录新建 portable.flag 可启用便携模式）` }),
     el("div", { className: "row-actions" }, [
@@ -776,6 +796,80 @@ export function openSecurityModal(ctx) {
   ]);
 
   ctx.openModal("安全与偏好设置", body);
+}
+
+export function openUpdateModal(ctx, initialRes = null) {
+  const curVer = ctx.bootstrap?.app_version || "1.5.0";
+  const box = el("div", { className: "form-stack" });
+
+  function renderResult(res, errMsg = null, loading = false) {
+    box.innerHTML = "";
+    box.appendChild(el("div", { className: "row-between" }, [
+      el("span", { textContent: `当前版本：v${curVer}` }),
+      el("span", { className: "muted", textContent: "GitHub: Creeper-OF/TokiKey" }),
+    ]));
+
+    if (loading) {
+      box.appendChild(el("p", { className: "muted", textContent: "正在连接 GitHub 获取最新发布版本…" }));
+      return;
+    }
+    if (errMsg) {
+      box.appendChild(el("div", { className: "error-text", textContent: `检查更新失败：${errMsg}` }));
+      box.appendChild(el("div", { className: "row-actions" }, [
+        el("button", { type: "button", className: "secondary-btn", textContent: "重新检查", onClick: runCheck }),
+        el("button", {
+          type: "button", className: "primary-btn", textContent: "打开 GitHub Releases",
+          onClick: () => invoke("open_external_url", { url: "https://github.com/Creeper-OF/TokiKey/releases" }).catch((e) => ctx.toast(String(e))),
+        }),
+      ]));
+      return;
+    }
+    if (res.has_update) {
+      box.appendChild(el("p", {
+        style: "color: var(--ok, #2fa866); font-weight: 600;",
+        textContent: `发现新版本：v${res.latest_version}（当前 v${res.current_version}）`,
+      }));
+      if (res.release_notes) {
+        box.appendChild(el("pre", {
+          style: "white-space: pre-wrap; max-height: 220px; overflow: auto; font-size: 12px; padding: 10px; border-radius: 8px; background: rgba(128,128,128,0.12);",
+          textContent: res.release_notes.slice(0, 1500),
+        }));
+      }
+      box.appendChild(el("div", { className: "row-actions" }, [
+        el("button", {
+          type: "button", className: "secondary-btn", textContent: "查看 Release 说明",
+          onClick: () => invoke("open_external_url", { url: res.release_url }).catch((e) => ctx.toast(String(e))),
+        }),
+        el("button", {
+          type: "button", className: "primary-btn", textContent: "前往下载安装包",
+          onClick: () => invoke("open_external_url", { url: res.download_url || res.release_url }).catch((e) => ctx.toast(String(e))),
+        }),
+      ]));
+    } else {
+      box.appendChild(el("p", {
+        style: "color: var(--ok, #2fa866);",
+        textContent: `当前已是 GitHub 最新正式版（v${res.latest_version || res.current_version}），无需更新。`,
+      }));
+      box.appendChild(el("div", { className: "row-actions" }, [
+        el("button", { type: "button", className: "secondary-btn", textContent: "重新检查", onClick: runCheck }),
+        el("button", { type: "button", className: "primary-btn", textContent: "关闭", onClick: ctx.closeModal }),
+      ]));
+    }
+  }
+
+  async function runCheck() {
+    renderResult(null, null, true);
+    try {
+      const res = await invoke("check_for_updates");
+      renderResult(res);
+    } catch (err) {
+      renderResult(null, String(err));
+    }
+  }
+
+  ctx.openModal("检查更新", box);
+  if (initialRes) renderResult(initialRes);
+  else runCheck();
 }
 
 function eventToHotkeyString(e) {

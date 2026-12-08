@@ -48,7 +48,8 @@ curl -sf --unix-socket "${TMP}/app/app.sock" -o "${TMP}/logo.png" "http://localh
 file "${TMP}/logo.png" | grep -q "PNG image"
 
 echo "[4] Testing simultaneous direct TCP :18720 access"
-curl -sf "http://127.0.0.1:18720/api/v1/health" | grep -q '"version":"1.4.0"'
+EXP_VER=$(grep '^version' "${TMP}/manifest" | awk -F= '{print $2}' | tr -d ' \r\n')
+curl -sf "http://127.0.0.1:18720/api/v1/health" | grep -q "\"version\":\"${EXP_VER}\""
 
 echo "[5] Running cmd/main stop & verifying cleanup"
 "${TMP}/cmd/main" stop

@@ -116,4 +116,28 @@ class CoreSpecTest {
         val merged = MergeEngine.mergeItems(listOf(older), listOf(deleted))
         assertTrue(merged.first().deleted)
     }
+
+    @Test
+    fun testUpdateCheckerVersionCompareAndParsing() {
+        assertTrue(UpdateChecker.isNewerVersion("v1.5.0", "1.4.0"))
+        assertTrue(UpdateChecker.isNewerVersion("2.0.0", "1.9.9"))
+        assertTrue(!UpdateChecker.isNewerVersion("1.5.0", "1.5.0"))
+        assertTrue(!UpdateChecker.isNewerVersion("1.4.9", "1.5.0"))
+
+        val sample = """
+            {
+              "tag_name": "v1.6.0",
+              "html_url": "https://github.com/Creeper-OF/TokiKey/releases/tag/v1.6.0",
+              "body": "Release notes test",
+              "published_at": "2026-12-09T00:00:00Z",
+              "assets": [
+                {"name": "tokikey-android-full-v1.6.0.apk", "browser_download_url": "https://github.com/Creeper-OF/TokiKey/releases/download/v1.6.0/tokikey-android-full-v1.6.0.apk"}
+              ]
+            }
+        """.trimIndent()
+        val info = UpdateChecker.parseReleaseJson(sample, "1.5.0", "tokikey-android-full")
+        assertTrue(info.hasUpdate)
+        assertEquals("1.6.0", info.latestVersion)
+        assertTrue(info.downloadUrl.endsWith("tokikey-android-full-v1.6.0.apk"))
+    }
 }

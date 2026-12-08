@@ -11,6 +11,7 @@ import {
   openSecurityModal,
   openSyncModal,
   openTokenModal,
+  openUpdateModal,
   parseSyncPairUri,
 } from "./modals.js";
 
@@ -520,6 +521,7 @@ async function init() {
   $("btn-open-sync").addEventListener("click", () => openSyncModal(ctx));
   $("btn-sync-quick").addEventListener("click", () => openSyncModal(ctx));
   $("btn-open-security").addEventListener("click", () => openSecurityModal(ctx));
+  $("btn-check-update")?.addEventListener("click", () => openUpdateModal(ctx));
   $("btn-lock").addEventListener("click", async () => {
     try { await invoke("lock_vault"); state.tokens = []; await refreshAll(); showToast("保险库已锁定"); }
     catch (err) { showToast(String(err)); }
@@ -620,6 +622,26 @@ async function init() {
 
   await refreshAll();
   setInterval(refreshTokens, 1000);
+
+  // Silent GitHub release check once on startup (main window only)
+  if (!isQuickMode) {
+    setTimeout(async () => {
+      try {
+        const res = await invoke("check_for_updates");
+        if (res?.has_update) {
+          const btn = $("btn-check-update");
+          if (btn) btn.textContent = `检查更新 · 新版 v${res.latest_version}`;
+          if ($("modal-overlay").hidden) {
+            openUpdateModal(ctx, res);
+          } else {
+            showToast(`发现新版本 v${res.latest_version}，点击左侧「检查更新」查看`);
+          }
+        }
+      } catch {
+        // Offline / unreachable GitHub: fail silently on startup
+      }
+    }, 1500);
+  }
 }
 
 init();

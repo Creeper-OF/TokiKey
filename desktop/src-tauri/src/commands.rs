@@ -10,13 +10,17 @@ use tokikey_core::otp::{compute_snapshot, decode_base32, normalize_base32};
 use tokikey_core::uri::{format_otpauth_uri, parse_otpauth_uri};
 use uuid::Uuid;
 
+use crate::autostart::{is_autostart_enabled, set_autostart_enabled};
 use crate::backdrop::apply_window_backdrop;
 use crate::qr::{decode_qr_from_image_b64, render_qr_svg};
 use crate::state::{now_ms, now_sec, AppSettings, AppState, AppearanceSettings, ChangeLogEntry};
 use crate::sync::{check_remote_update as do_check_remote, check_server_health_and_time, run_sync, RemoteUpdateStatus, SyncReport};
+use crate::update::{check_github_update, current_app_version, open_github_url, UpdateCheckResult};
 
 #[derive(Serialize)]
 pub struct BootstrapInfo {
+    pub app_version: String,
+    pub autostart_enabled: bool,
     pub data_dir: String,
     pub encrypted_on_disk: bool,
     pub unlocked: bool,
@@ -65,6 +69,8 @@ pub struct MigrationBatchOut {
 pub fn get_bootstrap(state: State<'_, AppState>) -> Result<BootstrapInfo, String> {
     let guard = state.0.lock().map_err(|_| "state lock poisoned".to_string())?;
     Ok(BootstrapInfo {
+        app_version: current_app_version().to_string(),
+        autostart_enabled: is_autostart_enabled(),
         data_dir: guard.data_dir.display().to_string(),
         encrypted_on_disk: guard.encrypted_on_disk,
         unlocked: guard.unlocked,
@@ -722,4 +728,26 @@ pub fn win_close(win: WebviewWindow, state: State<'_, AppState>) -> Result<(), S
 #[tauri::command]
 pub fn win_start_drag(win: WebviewWindow) -> Result<(), String> {
     win.start_dragging().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn get_autostart() -> bool {
+    is_autostart_enabled()
+}
+
+#[tauri::command]
+pub fn set_autostart(enable: bool) -> Result<bool, String> {
+    set_autostart_enabled(enable)
+}
+
+#[tauri::command]
+pub async fn check_for_updates() -> Result<UpdateCheckResult, String> {
+    tauri::async_runtime::spawn_blocking(check_github_update)
+        .await
+        .map_err(|e| format!("更新检查任务异常: {e}"))?
+}
+
+#[tauri::command]
+pub fn open_external_url(url: String) -> Result<(), String> {
+    open_github_url(&url)
 }

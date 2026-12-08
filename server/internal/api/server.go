@@ -28,11 +28,12 @@ type adminSession struct {
 }
 
 type Server struct {
-	Store       *store.Store
-	Token       string
-	Version     string
-	ServicePort int
-	TLSManager  *tlsman.Manager
+	Store        *store.Store
+	Token        string
+	Version      string
+	ServicePort  int
+	TLSManager   *tlsman.Manager
+	UpdateAPIURL string
 
 	limiter  *RateLimiter
 	sessMu   sync.RWMutex
@@ -82,6 +83,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/admin/invite/{code}", s.handleInspectInvite)
 	mux.HandleFunc("POST /api/admin/register", s.handleRegisterWithInvite)
 	mux.HandleFunc("POST /api/admin/change-password", s.requireUserSession(s.handleChangeOwnPassword))
+	mux.HandleFunc("GET /api/admin/update-check", s.requireUserSession(s.handleUpdateCheck))
 
 	// Space Management API (scoped by owner unless super_admin)
 	mux.HandleFunc("GET /api/admin/spaces", s.requireUserSession(s.handleAdminListSpaces))

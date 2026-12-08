@@ -25,28 +25,29 @@
   - 原生 **HTTP (`:18720`) + 独立 HTTPS (`:18721`) 双端口并行**，支持 NAS 本地证书目录浏览与自动续签热重载；
   - 7 天滚动安全审计日志、分桶防爆破限流、公网隐藏管理面开关、PROXY Protocol v1/v2 真实源 IP 还原（仅信任私网/回环转发节点）。
 
-## 全平台版本矩阵（统一语义版本 `v1.4.0`）
+## 全平台版本矩阵（统一语义版本 `v1.5.0`）
 
 | 平台 | 技术栈 | 当前状态 | 发布包 |
 | :--- | :--- | :--- | :--- |
-| **Windows 桌面端** | Rust (`tokikey-core`) + Tauri v2 | `v1.4.0` 已发布 | `tokikey-desktop-windows-x64-v1.4.0.zip` |
-| **Android 完整版** | Kotlin + Jetpack Compose | `v1.4.0` 已发布 | `tokikey-android-full-v1.4.0.apk` |
-| **Android 纯离线版** | Kotlin + Jetpack Compose（无 `INTERNET` 权限） | `v1.4.0` 已发布 | `tokikey-android-offline-v1.4.0.apk` |
-| **自建同步服务端** | Go 静态单文件（x86_64 / ARM64 / Windows） | `v1.4.0` 已发布 | `tokikey-server-*` / Docker |
-| **飞牛 fnOS NAS 包** | fnOS `.fpk`（x86 / ARM，支持桌面内嵌窗口） | `v1.4.0` 已发布 | `tokikey-fnos-1.4.0-{x86,arm}.fpk` |
+| **Windows 桌面端** | Rust (`tokikey-core`) + Tauri v2（含开机自启 & GitHub 自动检查更新） | `v1.5.0` 已发布 | `tokikey-desktop-windows-x64-v1.5.0.zip` |
+| **Android 完整版** | Kotlin + Jetpack Compose（手机/平板自适应 + GitHub 自动检查更新） | `v1.5.0` 已发布 | `tokikey-android-full-v1.5.0.apk` |
+| **Android 纯离线版** | Kotlin + Jetpack Compose（手机/平板自适应，无 `INTERNET` 权限） | `v1.5.0` 已发布 | `tokikey-android-offline-v1.5.0.apk` |
+| **自建同步服务端** | Go 静态单文件（x86_64 / ARM64 / Windows，含 Web 端检查更新） | `v1.5.0` 已发布 | `tokikey-server-*` / Docker |
+| **飞牛 fnOS NAS 包** | fnOS `.fpk`（x86 / ARM，支持桌面内嵌窗口） | `v1.5.0` 已发布 | `tokikey-fnos-1.5.0-{x86,arm}.fpk` |
 | **iOS 原生端** | SwiftUI（对齐 `spec/vault-sync-spec-v1.md`） | 规划中 | 见 [`ios/README.md`](./ios/README.md) |
 
 ## 快速开始
 
 ### 1. Windows 桌面端
-1. 从 [GitHub Releases](../../releases) 下载 `tokikey-desktop-windows-x64-v1.4.0.zip` 并解压，双击 `tokikey-desktop.exe` 即用（Windows 10/11 内置 Edge WebView2 即可运行）。
+1. 从 [GitHub Releases](../../releases) 下载 `tokikey-desktop-windows-x64-v1.5.0.zip` 并解压，双击 `tokikey-desktop.exe` 即用（Windows 10/11 内置 Edge WebView2 即可运行）。
 2. 点击 **+**（「添加令牌 / 添加服务器」）或直接按 **Ctrl+V** 粘贴：
    - 令牌二维码截图 / `otpauth://` / `otpauth-migration://` 链接；
    - 自建服务端生成的配对二维码或 `tokikey-sync://pair?...` 链接，自动填入同步配置。
-3. 如需便携数据模式，在 `tokikey-desktop.exe` 同目录新建空文件 `portable.flag`。
+3. 在「安全与偏好」中可开启 **Windows 开机自启**（登录后自动静默驻留托盘）；应用每次启动会自动从 GitHub 检查是否有新版本，也可点击侧栏「检查更新」手动检查。
+4. 如需便携数据模式，在 `tokikey-desktop.exe` 同目录新建空文件 `portable.flag`。
 
-### 2. Android 客户端
-- **完整版**（`cn.tokikey.android`）：支持相机扫码、相册识码、一键扫码配对自建服务端、隐私与安全开关（防截屏 `FLAG_SECURE` / 指纹锁 / 临期 5 秒下一码预览 / 主密码加密）及变更记录；不填写服务端地址时完全零网络请求。
+### 2. Android 客户端（手机 & 平板自适应）
+- **完整版**（`cn.tokikey.android`）：适配手机与 Android 平板（大屏自动切换左侧导航栏 + 常驻搜索栏 + 最高 5 列布局与高清壁纸内存安全降采样），支持相机扫码、相册识码、一键扫码配对、独立「隐私与安全开关」菜单、启动自动检查 GitHub 更新及手动「检查更新」按钮；不填写服务端地址时同步零流量。
 - **纯离线版**（`cn.tokikey.android.offline`）：构建时移除 `INTERNET` 权限，系统级零联网，可与完整版同机共存。
 
 ### 3. 自建同步服务端
@@ -58,7 +59,7 @@
 ```
 
 #### 方式 B：飞牛 fnOS 一键安装 `.fpk`
-1. 在飞牛应用中心选择「手动安装」，上传 `tokikey-fnos-1.4.0-x86.fpk`（ARM 设备选 `-arm.fpk`）。
+1. 在飞牛应用中心选择「手动安装」，上传 `tokikey-fnos-1.5.0-x86.fpk`（ARM 设备选 `-arm.fpk`）。
 2. 安装后可直接从飞牛桌面图标打开内嵌管理窗口，或访问 `http://<NAS内网IP>:18720/`。
 3. 如需公网 HTTPS 同步，可在控制台「HTTPS 与站点」启用独立 HTTPS 端口（默认 `:18721`），配置对外地址（例如 `https://auth.example.com:18721`）并选择本地证书路径（支持自动续签热重载）。
 

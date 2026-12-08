@@ -1,11 +1,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod autostart;
 mod backdrop;
 mod commands;
 mod hotkey;
 mod qr;
 mod state;
 mod sync;
+mod update;
 
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -111,10 +113,14 @@ fn main() {
                 let _ = h.clone().run_on_main_thread(move || toggle_quick_window(&h));
             }));
 
+            let started_via_autostart = std::env::args().any(|a| a == "--autostart");
             if let Some(main_win) = app.get_webview_window("main") {
                 apply_window_backdrop(&main_win, &startup_appearance);
                 if let Ok(hwnd) = main_win.hwnd() {
                     let _ = hotkey::register(hwnd.0 as _, &startup_hotkey);
+                }
+                if started_via_autostart {
+                    let _ = main_win.hide();
                 }
             }
             if let Some(quick_win) = app.get_webview_window("quick") {
@@ -205,6 +211,10 @@ fn main() {
             commands::sync_now,
             commands::list_change_logs,
             commands::clear_change_logs,
+            commands::get_autostart,
+            commands::set_autostart,
+            commands::check_for_updates,
+            commands::open_external_url,
             commands::win_minimize,
             commands::win_toggle_maximize,
             commands::win_close,

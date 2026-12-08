@@ -21,7 +21,7 @@ import (
 	"tokikey-server/internal/tlsman"
 )
 
-const version = "1.4.0"
+const version = "1.5.0"
 
 func envOr(key, fallback string) string {
 	if v := os.Getenv(key); v != "" {

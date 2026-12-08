@@ -32,7 +32,7 @@ tokikey-server.json.bak
 tokikey-audit.json
 tokikey-audit.json.bak
 change-logs.json
-data/
+/data/
 .env
 .env.local
 

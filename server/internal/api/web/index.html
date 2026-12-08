@@ -380,6 +380,7 @@
                 ${!st.is_public_https ? `<button type="button" class="tab-btn ${activeTab === "site" ? "active" : ""}" id="tab-site">HTTPS 与站点</button>` : ""}
               </div>` : ""}
             ${activeTab === "spaces" ? `<button id="btn-new-space" class="primary" type="button">+ 新建空间</button>` : ""}
+            <button id="btn-check-update" type="button">检查更新</button>
             <button id="btn-theme" type="button">${isDark ? "☀ 浅色" : "☾ 深色"}</button>
             <button id="btn-chpwd" type="button">改密</button>
             <button id="btn-logout" type="button">退出</button>
@@ -403,7 +404,18 @@
         <div id="tab-body"></div>`;
 
       document.getElementById("btn-theme").onclick = toggleTheme;
+      document.getElementById("btn-check-update").onclick = () => showUpdateModal(st);
       document.getElementById("btn-copy-addr").onclick = (e) => copyText(syncAddr, e.target, "复制");
+      if (!sessionStorage.getItem("tokikey_update_checked")) {
+        sessionStorage.setItem("tokikey_update_checked", "1");
+        api("/api/admin/update-check").then((res) => {
+          if (res?.has_update) {
+            const b = document.getElementById("btn-check-update");
+            if (b) b.textContent = `新版 v${res.latest_version}`;
+            showToast(`发现服务端新版本 v${res.latest_version}，点击右上角查看`);
+          }
+        }).catch(() => {});
+      }
       document.getElementById("btn-logout").onclick = async () => { await api("/api/admin/logout", { method: "POST" }); activeTab = "spaces"; boot(); };
       document.getElementById("btn-chpwd").onclick = () => showChangePasswordModal();
       const newBtn = document.getElementById("btn-new-space");
@@ -1007,6 +1019,43 @@
         showToast("已清空历史安全日志");
         renderAuditTab(container, st, "all", "");
       };
+    }
+
+    async function showUpdateModal(st) {
+      const cur = st?.version || "1.5.0";
+      openModal("检查更新（GitHub）", `
+        <div class="between">
+          <span>当前服务端版本：<strong>v${esc(cur)}</strong></span>
+          <span class="muted">Creeper-OF/TokiKey</span>
+        </div>
+        <p class="muted" id="upd-body">正在连接 GitHub 获取最新发布版本…</p>`);
+      try {
+        const res = await api("/api/admin/update-check");
+        const body = document.getElementById("upd-body");
+        if (!body) return;
+        if (res.has_update) {
+          body.outerHTML = `
+            <p style="color:var(--ok);font-weight:600">发现新版本：v${esc(res.latest_version)}（当前 v${esc(res.current_version)}）</p>
+            ${res.release_notes ? `<pre style="white-space:pre-wrap;max-height:220px;overflow:auto;font-size:12px;padding:10px;border-radius:8px;background:rgba(128,128,128,.12)">${esc(res.release_notes.slice(0, 1500))}</pre>` : ""}
+            <div class="row" style="justify-content:flex-end">
+              <a href="${esc(res.release_url)}" target="_blank" rel="noopener noreferrer"><button type="button" class="primary">前往 GitHub 下载更新</button></a>
+            </div>`;
+        } else {
+          body.outerHTML = `
+            <p style="color:var(--ok)">当前已是 GitHub 最新正式版（v${esc(res.latest_version || res.current_version)}），无需更新。</p>
+            <div class="row" style="justify-content:flex-end">
+              <a href="${esc(res.release_url)}" target="_blank" rel="noopener noreferrer"><button type="button">查看 GitHub Releases</button></a>
+            </div>`;
+        }
+      } catch (err) {
+        const body = document.getElementById("upd-body");
+        if (!body) return;
+        body.outerHTML = `
+          <p style="color:var(--danger)">检查失败：${esc(err.message)}</p>
+          <div class="row" style="justify-content:flex-end">
+            <a href="https://github.com/Creeper-OF/TokiKey/releases" target="_blank" rel="noopener noreferrer"><button type="button" class="primary">手动打开 GitHub Releases</button></a>
+          </div>`;
+      }
     }
 
     boot();

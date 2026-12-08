@@ -4,8 +4,8 @@ import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -23,6 +23,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,6 +34,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -75,6 +77,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -82,15 +85,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import cn.tokikey.android.core.AppUpdateInfo
 import cn.tokikey.android.core.OtpEngine
 import cn.tokikey.android.core.SyncClient
 import cn.tokikey.android.core.SyncConfig
 import cn.tokikey.android.core.TokenItem
+import cn.tokikey.android.core.UpdateChecker
 import cn.tokikey.android.core.UriCodec
 import cn.tokikey.android.core.VaultCrypto
 import cn.tokikey.android.core.VaultFile
+import cn.tokikey.android.data.ImageHelper
 import cn.tokikey.android.data.QrHelper
 import cn.tokikey.android.data.VaultRepository
+import cn.tokikey.android.ui.AppUpdateDialog
 import cn.tokikey.android.ui.AppearanceDialog
 import cn.tokikey.android.ui.ChangeLogsDialog
 import cn.tokikey.android.ui.CloudSyncDialog
@@ -99,6 +106,7 @@ import cn.tokikey.android.ui.PrivacyAndPrefsDialog
 import cn.tokikey.android.ui.QrDisplayDialog
 import cn.tokikey.android.ui.QrScannerScreen
 import cn.tokikey.android.ui.RemoteUpdatePromptDialog
+import cn.tokikey.android.ui.TabletSidebar
 import cn.tokikey.android.ui.TokenActionDialog
 import cn.tokikey.android.ui.TokenEditDialog
 import cn.tokikey.android.ui.TokenGrid
@@ -178,12 +186,21 @@ private fun TokiKeyApp(
     var biometricPassed by remember { mutableStateOf(!repo.settings.biometricLock) }
     var items by remember { mutableStateOf(repo.items) }
     var nowSec by remember { mutableLongStateOf(System.currentTimeMillis() / 1000L) }
-    var wallpaperBmp by remember {
-        mutableStateOf(
-            if (repo.settings.hasWallpaper && repo.wallpaperFile.exists()) {
-                BitmapFactory.decodeFile(repo.wallpaperFile.absolutePath)
-            } else null
-        )
+    var wallpaperBmp by remember { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(Unit) {
+        if (repo.settings.hasWallpaper && repo.wallpaperFile.exists()) {
+            val loaded = withContext(Dispatchers.IO) {
+                runCatching { ImageHelper.loadExistingWallpaperSafely(repo.wallpaperFile) }.getOrNull()
+            }
+            if (loaded != null) {
+                wallpaperBmp = loaded
+            } else {
+                // Corrupt or unreadable legacy wallpaper: safely disable instead of crashing
+                repo.wallpaperFile.delete()
+                repo.updateSettings(repo.settings.copy(hasWallpaper = false))
+                settings = repo.settings
+            }
+        }
     }
 
     var searchOpen by remember { mutableStateOf(false) }
@@ -209,6 +226,49 @@ private fun TokiKeyApp(
     var startupChecked by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
     var syncStatus by remember { mutableStateOf<String?>(null) }
+
+    // GitHub App Update check state
+    var showUpdateDialog by remember { mutableStateOf(false) }
+    var checkingUpdate by remember { mutableStateOf(false) }
+    var updateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var updateError by remember { mutableStateOf<String?>(null) }
+    var appUpdateAutoChecked by remember { mutableStateOf(false) }
+
+    fun openExternalUrl(url: String) {
+        runCatching {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            activity.startActivity(intent)
+        }.onFailure { toast("无法打开浏览器：${it.message}") }
+    }
+
+    fun runGitHubUpdateCheck(manual: Boolean) {
+        if (!BuildConfig.ALLOW_NETWORK) {
+            if (manual) showUpdateDialog = true
+            return
+        }
+        if (checkingUpdate) return
+        checkingUpdate = true
+        updateError = null
+        if (manual) showUpdateDialog = true
+        scope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching { UpdateChecker.checkLatestFromGitHub(BuildConfig.VERSION_NAME, "tokikey-android-full") }
+            }
+            checkingUpdate = false
+            res.onSuccess { info ->
+                updateInfo = info
+                if (info.hasUpdate) {
+                    showUpdateDialog = true
+                }
+            }.onFailure { err ->
+                if (manual) {
+                    updateError = err.message ?: "无法连接 GitHub"
+                }
+            }
+        }
+    }
 
     // Pending export content for Android SAF CreateDocument
     var pendingExportText by remember { mutableStateOf<String?>(null) }
@@ -309,28 +369,38 @@ private fun TokiKeyApp(
     // Activity Result Launchers (Gallery / SAF)
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) {
-            runCatching {
-                activity.contentResolver.openInputStream(uri)?.use { stream ->
-                    BitmapFactory.decodeStream(stream)?.let { bmp ->
-                        pendingAvatar = QrHelper.encodeAvatarDataUrl(bmp)
+            scope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val bmp = ImageHelper.decodeSampledFromUri(activity, uri, ImageHelper.AVATAR_SRC_MAX_EDGE)
+                            ?: error("无法解码头像图片")
+                        try {
+                            QrHelper.encodeAvatarDataUrl(bmp)
+                        } finally {
+                            bmp.recycle()
+                        }
                     }
                 }
-            }.onFailure { toast("读取头像失败: ${it.message}") }
+                res.onSuccess { pendingAvatar = it }
+                    .onFailure { toast("读取头像失败: ${it.message}") }
+            }
         }
     }
 
     val wallpaperPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) {
-            runCatching {
-                activity.contentResolver.openInputStream(uri)?.use { stream ->
-                    val bmp = BitmapFactory.decodeStream(stream) ?: error("无法解码图片")
-                    repo.wallpaperFile.outputStream().use { out -> bmp.compress(Bitmap.CompressFormat.JPEG, 90, out) }
+            toast("正在处理壁纸…")
+            scope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    runCatching { ImageHelper.saveWallpaperSafely(activity, uri, repo.wallpaperFile) }
+                }
+                res.onSuccess { bmp ->
                     wallpaperBmp = bmp
                     repo.updateSettings(repo.settings.copy(hasWallpaper = true))
                     refreshState()
                     toast("已应用自定义背景壁纸")
-                }
-            }.onFailure { toast("设置壁纸失败: ${it.message}") }
+                }.onFailure { toast("设置壁纸失败: ${it.message}") }
+            }
         }
     }
 
@@ -339,8 +409,12 @@ private fun TokiKeyApp(
             scope.launch {
                 val decoded = withContext(Dispatchers.Default) {
                     runCatching {
-                        activity.contentResolver.openInputStream(uri)?.use { stream ->
-                            BitmapFactory.decodeStream(stream)?.let { QrHelper.decodeQrFromBitmap(it) }
+                        val bmp = ImageHelper.decodeSampledFromUri(activity, uri, ImageHelper.QR_MAX_EDGE)
+                            ?: return@runCatching null
+                        try {
+                            QrHelper.decodeQrFromBitmap(bmp)
+                        } finally {
+                            bmp.recycle()
                         }
                     }.getOrNull()
                 }
@@ -425,15 +499,33 @@ private fun TokiKeyApp(
         }
     }
 
+    // Silent GitHub release update check on startup (full flavor only)
+    LaunchedEffect(unlocked, biometricPassed) {
+        if (!BuildConfig.ALLOW_NETWORK || !unlocked || !biometricPassed || appUpdateAutoChecked) return@LaunchedEffect
+        appUpdateAutoChecked = true
+        delay(1200L)
+        runGitHubUpdateCheck(manual = false)
+    }
+
     val palette = rememberBlinkPalette(settings.colorMode, settings.accentHex, wallpaperBmp != null)
+    val wallpaperImage = remember(wallpaperBmp) { wallpaperBmp?.asImageBitmap() }
 
     TokiKeyTheme(palette) {
-        Box(modifier = Modifier.fillMaxSize().background(palette.bg)) {
-            // Optional custom background wallpaper (same Blink clarity/opacity model)
-            if (wallpaperBmp != null) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize().background(palette.bg)) {
+            val isExpandedTablet = maxWidth >= 840.dp
+            val isMediumTablet = maxWidth >= 600.dp
+            val maxCols = when {
+                isExpandedTablet -> 5
+                isMediumTablet -> 4
+                else -> 3
+            }
+            val effectiveCols = settings.columns.coerceIn(1, maxCols)
+
+            // Optional custom background wallpaper (HWUI-safe downsampled + memoized ImageBitmap)
+            if (wallpaperImage != null) {
                 val blurDp = ((1f - settings.wallpaperClarity) * 18f).dp
                 Image(
-                    bitmap = wallpaperBmp!!.asImageBitmap(),
+                    bitmap = wallpaperImage,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
@@ -502,112 +594,201 @@ private fun TokiKeyApp(
                         }
                     },
                 ) { pad ->
-                    Column(
+                    Row(
                         modifier = Modifier
                             .fillMaxSize()
                             .statusBarsPadding()
                             .padding(bottom = pad.calculateBottomPadding()),
                     ) {
-                        // Blink-style compact top bar
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Image(painterResource(R.drawable.tokikey_logo), contentDescription = "时之钥", modifier = Modifier.size(28.dp))
-                            Spacer(Modifier.width(8.dp))
-                            if (searchOpen) {
-                                OutlinedTextField(
-                                    value = searchQuery,
-                                    onValueChange = { searchQuery = it },
-                                    placeholder = { Text("搜索令牌…", fontSize = 13.sp) },
-                                    singleLine = true,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                IconButton(onClick = { searchQuery = ""; searchOpen = false }) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "关闭搜索", tint = palette.textPrimary)
+                        if (isExpandedTablet) {
+                            TabletSidebar(
+                                palette = palette,
+                                totalCount = activeItems.size,
+                                pinnedCount = activeItems.count { it.pinned },
+                                trashCount = items.count { it.deleted },
+                                groups = groups,
+                                filterTag = filterTag,
+                                hasUpdateBadge = updateInfo?.hasUpdate == true,
+                                onSelectFilter = { filterTag = it },
+                                onOpenQrGallery = { qrImagePicker.launch("image/*") },
+                                onOpenAppearance = { showAppearance = true },
+                                onOpenIo = { showIo = true },
+                                onOpenPrivacy = { showPrivacyPrefs = true },
+                                onOpenSync = { pairOverride = null; showCloudSync = true },
+                                onOpenTrash = { showTrash = true },
+                                onCheckUpdate = { runGitHubUpdateCheck(manual = true) },
+                            )
+                        }
+
+                        Column(modifier = Modifier.weight(1f).fillMaxSize()) {
+                            // Responsive top bar (inline search on tablets, compact collapsible search on phones)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = if (isMediumTablet) 18.dp else 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (!isExpandedTablet) {
+                                    Image(painterResource(R.drawable.tokikey_logo), contentDescription = "时之钥", modifier = Modifier.size(28.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                }
+                                if (isMediumTablet) {
+                                    if (!isExpandedTablet) {
+                                        Text("时之钥", color = palette.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                                        Spacer(Modifier.width(14.dp))
+                                    }
+                                    OutlinedTextField(
+                                        value = searchQuery,
+                                        onValueChange = { searchQuery = it },
+                                        placeholder = { Text("搜索令牌 / 账号 / 分组…", fontSize = 13.sp) },
+                                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                        trailingIcon = if (searchQuery.isNotEmpty()) {
+                                            {
+                                                IconButton(onClick = { searchQuery = "" }) {
+                                                    Icon(Icons.Rounded.Close, contentDescription = "清空", modifier = Modifier.size(16.dp))
+                                                }
+                                            }
+                                        } else null,
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f).widthIn(max = 380.dp),
+                                    )
+                                    Spacer(Modifier.weight(1f))
+                                    TextButton(onClick = {
+                                        val nextCols = (effectiveCols % maxCols) + 1
+                                        repo.updateSettings(settings.copy(columns = nextCols))
+                                        refreshState()
+                                    }) { Text("${effectiveCols}列", color = palette.textSecondary, fontSize = 13.sp) }
+                                    TextButton(onClick = {
+                                        val nextMode = if (settings.displayMode == "avatar_code") "avatar_name_code" else "avatar_code"
+                                        repo.updateSettings(settings.copy(displayMode = nextMode))
+                                        refreshState()
+                                    }) { Text(if (settings.displayMode == "avatar_code") "仅头像" else "含昵称", color = palette.textSecondary, fontSize = 13.sp) }
+                                    if (!isExpandedTablet) {
+                                        IconButton(onClick = { showAppearance = true }) {
+                                            Icon(Icons.Rounded.Palette, contentDescription = "外观与壁纸", tint = palette.textPrimary)
+                                        }
+                                    }
+                                    if (encryptedOnDisk) {
+                                        IconButton(onClick = { repo.lock(); refreshState() }) {
+                                            Icon(Icons.Rounded.Lock, contentDescription = "锁定", tint = palette.textPrimary)
+                                        }
+                                    }
+                                    if (!isExpandedTablet) {
+                                        Box {
+                                            IconButton(onClick = { showMoreMenu = true }) {
+                                                Icon(Icons.Rounded.MoreVert, contentDescription = "更多", tint = palette.textPrimary)
+                                            }
+                                            DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
+                                                DropdownMenuItem(text = { Text("从相册识码添加") }, onClick = { showMoreMenu = false; qrImagePicker.launch("image/*") })
+                                                DropdownMenuItem(text = { Text("最近删除（${items.count { it.deleted }}）") }, onClick = { showMoreMenu = false; showTrash = true })
+                                                DropdownMenuItem(text = { Text("导入与自由导出") }, onClick = { showMoreMenu = false; showIo = true })
+                                                DropdownMenuItem(text = { Text("隐私与安全开关") }, onClick = { showMoreMenu = false; showPrivacyPrefs = true })
+                                                DropdownMenuItem(text = { Text("自建同步服务端") }, onClick = { showMoreMenu = false; pairOverride = null; showCloudSync = true })
+                                                DropdownMenuItem(
+                                                    text = { Text(if (updateInfo?.hasUpdate == true) "检查更新 · 有新版本" else "检查更新 (v${BuildConfig.VERSION_NAME})") },
+                                                    onClick = { showMoreMenu = false; runGitHubUpdateCheck(manual = true) },
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else if (searchOpen) {
+                                    OutlinedTextField(
+                                        value = searchQuery,
+                                        onValueChange = { searchQuery = it },
+                                        placeholder = { Text("搜索令牌…", fontSize = 13.sp) },
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    IconButton(onClick = { searchQuery = ""; searchOpen = false }) {
+                                        Icon(Icons.Rounded.Close, contentDescription = "关闭搜索", tint = palette.textPrimary)
+                                    }
+                                } else {
+                                    Text("时之钥", color = palette.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                                    Spacer(Modifier.weight(1f))
+                                    IconButton(onClick = { searchOpen = true }) {
+                                        Icon(Icons.Rounded.Search, contentDescription = "搜索", tint = palette.textPrimary)
+                                    }
+                                    TextButton(onClick = {
+                                        val nextCols = (effectiveCols % maxCols) + 1
+                                        repo.updateSettings(settings.copy(columns = nextCols))
+                                        refreshState()
+                                    }) { Text("${effectiveCols}列", color = palette.textSecondary, fontSize = 12.sp) }
+                                    TextButton(onClick = {
+                                        val nextMode = if (settings.displayMode == "avatar_code") "avatar_name_code" else "avatar_code"
+                                        repo.updateSettings(settings.copy(displayMode = nextMode))
+                                        refreshState()
+                                    }) { Text(if (settings.displayMode == "avatar_code") "仅头像" else "含昵称", color = palette.textSecondary, fontSize = 12.sp) }
+                                    IconButton(onClick = { showAppearance = true }) {
+                                        Icon(Icons.Rounded.Palette, contentDescription = "外观与壁纸", tint = palette.textPrimary)
+                                    }
+                                    if (encryptedOnDisk) {
+                                        IconButton(onClick = { repo.lock(); refreshState() }) {
+                                            Icon(Icons.Rounded.Lock, contentDescription = "锁定", tint = palette.textPrimary)
+                                        }
+                                    }
+                                    Box {
+                                        IconButton(onClick = { showMoreMenu = true }) {
+                                            Icon(Icons.Rounded.MoreVert, contentDescription = "更多", tint = palette.textPrimary)
+                                        }
+                                        DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
+                                            DropdownMenuItem(text = { Text("从相册识码添加") }, onClick = { showMoreMenu = false; qrImagePicker.launch("image/*") })
+                                            DropdownMenuItem(text = { Text("最近删除（${items.count { it.deleted }}）") }, onClick = { showMoreMenu = false; showTrash = true })
+                                            DropdownMenuItem(text = { Text("导入与自由导出") }, onClick = { showMoreMenu = false; showIo = true })
+                                            DropdownMenuItem(text = { Text("隐私与安全开关") }, onClick = { showMoreMenu = false; showPrivacyPrefs = true })
+                                            DropdownMenuItem(text = { Text("自建同步服务端") }, onClick = { showMoreMenu = false; pairOverride = null; showCloudSync = true })
+                                            DropdownMenuItem(
+                                                text = { Text(if (updateInfo?.hasUpdate == true) "检查更新 · 有新版本" else "检查更新 (v${BuildConfig.VERSION_NAME})") },
+                                                onClick = { showMoreMenu = false; runGitHubUpdateCheck(manual = true) },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Compact filter chips (hidden on expanded tablets since TabletSidebar handles navigation)
+                            if (activeItems.isNotEmpty() && !isExpandedTablet) {
+                                LazyRow(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = if (isMediumTablet) 18.dp else 12.dp, vertical = 2.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    item { FilterChip(selected = filterTag == "all", onClick = { filterTag = "all" }, label = { Text("全部 (${activeItems.size})", fontSize = 12.sp) }) }
+                                    item { FilterChip(selected = filterTag == "pinned", onClick = { filterTag = "pinned" }, label = { Text("置顶", fontSize = 12.sp) }) }
+                                    items(groups) { g ->
+                                        FilterChip(selected = filterTag == "group:$g", onClick = { filterTag = "group:$g" }, label = { Text(g, fontSize = 12.sp) })
+                                    }
+                                }
+                            }
+
+                            if (snapshots.isEmpty()) {
+                                Column(
+                                    modifier = Modifier.fillMaxSize().padding(32.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                ) {
+                                    Image(painterResource(R.drawable.tokikey_logo), contentDescription = null, modifier = Modifier.size(76.dp))
+                                    Spacer(Modifier.height(10.dp))
+                                    Text("还没有收录令牌", color = palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                    Spacer(Modifier.height(4.dp))
+                                    Text("点右下角扫码、选相册二维码或手动添加；长按任意令牌可修改与保存", color = palette.textSecondary, fontSize = 12.sp)
                                 }
                             } else {
-                                Text("时之钥", color = palette.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                                Spacer(Modifier.weight(1f))
-                                IconButton(onClick = { searchOpen = true }) {
-                                    Icon(Icons.Rounded.Search, contentDescription = "搜索", tint = palette.textPrimary)
-                                }
-                                TextButton(onClick = {
-                                    val nextCols = (settings.columns % 3) + 1
-                                    repo.updateSettings(settings.copy(columns = nextCols))
-                                    refreshState()
-                                }) { Text("${settings.columns}列", color = palette.textSecondary, fontSize = 12.sp) }
-                                TextButton(onClick = {
-                                    val nextMode = if (settings.displayMode == "avatar_code") "avatar_name_code" else "avatar_code"
-                                    repo.updateSettings(settings.copy(displayMode = nextMode))
-                                    refreshState()
-                                }) { Text(if (settings.displayMode == "avatar_code") "仅头像" else "含昵称", color = palette.textSecondary, fontSize = 12.sp) }
-                                IconButton(onClick = { showAppearance = true }) {
-                                    Icon(Icons.Rounded.Palette, contentDescription = "外观与壁纸", tint = palette.textPrimary)
-                                }
-                                if (encryptedOnDisk) {
-                                    IconButton(onClick = { repo.lock(); refreshState() }) {
-                                        Icon(Icons.Rounded.Lock, contentDescription = "锁定", tint = palette.textPrimary)
-                                    }
-                                }
-                                Box {
-                                    IconButton(onClick = { showMoreMenu = true }) {
-                                        Icon(Icons.Rounded.MoreVert, contentDescription = "更多", tint = palette.textPrimary)
-                                    }
-                                    DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
-                                        DropdownMenuItem(text = { Text("从相册识码添加") }, onClick = { showMoreMenu = false; qrImagePicker.launch("image/*") })
-                                        DropdownMenuItem(text = { Text("最近删除（${items.count { it.deleted }}）") }, onClick = { showMoreMenu = false; showTrash = true })
-                                        DropdownMenuItem(text = { Text("导入与自由导出") }, onClick = { showMoreMenu = false; showIo = true })
-                                        DropdownMenuItem(text = { Text("隐私与安全开关") }, onClick = { showMoreMenu = false; showPrivacyPrefs = true })
-                                        DropdownMenuItem(text = { Text("自建同步服务端") }, onClick = { showMoreMenu = false; pairOverride = null; showCloudSync = true })
-                                    }
-                                }
+                                TokenGrid(
+                                    items = snapshots,
+                                    columns = effectiveCols,
+                                    avatarOnly = settings.displayMode == "avatar_code",
+                                    showNextCode = settings.showNextCode,
+                                    copiedId = copiedId,
+                                    palette = palette,
+                                    onTapCopy = { item, snap ->
+                                        copyToClipboard("TokiKey", snap.code, sensitive = true)
+                                        copiedId = item.id
+                                        toast("已复制 ${OtpEngine.formatCodeDisplay(snap.code, item.tokenType)}")
+                                        scope.launch { delay(850); if (copiedId == item.id) copiedId = null }
+                                    },
+                                    onLongPress = { actionTarget = it },
+                                    onHotpStep = { repo.incrementHotp(it.id); refreshState() },
+                                )
                             }
-                        }
-
-                        // Compact filter chips (All / Pinned / Groups)
-                        if (activeItems.isNotEmpty()) {
-                            LazyRow(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                item { FilterChip(selected = filterTag == "all", onClick = { filterTag = "all" }, label = { Text("全部 (${activeItems.size})", fontSize = 12.sp) }) }
-                                item { FilterChip(selected = filterTag == "pinned", onClick = { filterTag = "pinned" }, label = { Text("置顶", fontSize = 12.sp) }) }
-                                items(groups) { g ->
-                                    FilterChip(selected = filterTag == "group:$g", onClick = { filterTag = "group:$g" }, label = { Text(g, fontSize = 12.sp) })
-                                }
-                            }
-                        }
-
-                        if (snapshots.isEmpty()) {
-                            Column(
-                                modifier = Modifier.fillMaxSize().padding(32.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                            ) {
-                                Image(painterResource(R.drawable.tokikey_logo), contentDescription = null, modifier = Modifier.size(76.dp))
-                                Spacer(Modifier.height(10.dp))
-                                Text("还没有收录令牌", color = palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                                Spacer(Modifier.height(4.dp))
-                                Text("点右下角扫码、选相册二维码或手动添加；长按任意令牌可修改与保存", color = palette.textSecondary, fontSize = 12.sp)
-                            }
-                        } else {
-                            TokenGrid(
-                                items = snapshots,
-                                columns = settings.columns,
-                                avatarOnly = settings.displayMode == "avatar_code",
-                                showNextCode = settings.showNextCode,
-                                copiedId = copiedId,
-                                palette = palette,
-                                onTapCopy = { item, snap ->
-                                    copyToClipboard("TokiKey", snap.code, sensitive = true)
-                                    copiedId = item.id
-                                    toast("已复制 ${OtpEngine.formatCodeDisplay(snap.code, item.tokenType)}")
-                                    scope.launch { delay(850); if (copiedId == item.id) copiedId = null }
-                                },
-                                onLongPress = { actionTarget = it },
-                                onHotpStep = { repo.incrementHotp(it.id); refreshState() },
-                            )
                         }
                     }
                 }
@@ -677,8 +858,15 @@ private fun TokiKeyApp(
         }
 
         if (showAppearance) {
+            val screenW = LocalConfiguration.current.screenWidthDp
+            val dialogMaxCols = when {
+                screenW >= 840 -> 5
+                screenW >= 600 -> 4
+                else -> 3
+            }
             AppearanceDialog(
                 settings = settings,
+                maxColumns = dialogMaxCols,
                 onUpdate = { repo.updateSettings(it); refreshState() },
                 onPickWallpaper = { wallpaperPicker.launch("image/*") },
                 onClearWallpaper = {
@@ -838,6 +1026,17 @@ private fun TokiKeyApp(
             )
         }
 
+        if (showUpdateDialog) {
+            AppUpdateDialog(
+                checking = checkingUpdate,
+                info = updateInfo,
+                errorMessage = updateError,
+                onRetry = { runGitHubUpdateCheck(manual = true) },
+                onOpenUrl = { url -> openExternalUrl(url) },
+                onDismiss = { showUpdateDialog = false },
+            )
+        }
+
         pendingImportEncrypted?.let { raw ->
             var pass by remember { mutableStateOf("") }
             AlertDialog(
@@ -884,25 +1083,30 @@ private fun UnlockGate(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Image(painterResource(R.drawable.tokikey_logo), contentDescription = "时之钥", modifier = Modifier.size(80.dp))
-        Spacer(Modifier.height(12.dp))
-        Text("解锁时之钥", color = palette.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(14.dp))
-        if (needsPassword) {
-            OutlinedTextField(
-                value = pass,
-                onValueChange = { pass = it },
-                label = { Text("输入主密码") },
-                visualTransformation = PasswordVisualTransformation(),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(10.dp))
-            Button(onClick = { onUnlockPassword(pass) }, modifier = Modifier.fillMaxWidth()) { Text("解锁保险库") }
-        }
-        if (needsBiometric) {
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = onPromptBiometric, modifier = Modifier.fillMaxWidth()) { Text("指纹 / 面容验证") }
+        Column(
+            modifier = Modifier.fillMaxWidth().widthIn(max = 420.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Image(painterResource(R.drawable.tokikey_logo), contentDescription = "时之钥", modifier = Modifier.size(80.dp))
+            Spacer(Modifier.height(12.dp))
+            Text("解锁时之钥", color = palette.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(14.dp))
+            if (needsPassword) {
+                OutlinedTextField(
+                    value = pass,
+                    onValueChange = { pass = it },
+                    label = { Text("输入主密码") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(10.dp))
+                Button(onClick = { onUnlockPassword(pass) }, modifier = Modifier.fillMaxWidth()) { Text("解锁保险库") }
+            }
+            if (needsBiometric) {
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(onClick = onPromptBiometric, modifier = Modifier.fillMaxWidth()) { Text("指纹 / 面容验证") }
+            }
         }
     }
 }
