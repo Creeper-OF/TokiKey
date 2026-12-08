@@ -1,0 +1,111 @@
+{
+  "version": 1,
+  "description": "Cross-language deterministic test vectors for TokiKey (PC / Android / iOS / Server).",
+  "hotp_rfc4226": {
+    "secret_base32": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+    "algorithm": "SHA1",
+    "digits": 6,
+    "cases": [
+      { "counter": 0, "expected": "755224" },
+      { "counter": 1, "expected": "287082" },
+      { "counter": 2, "expected": "359152" },
+      { "counter": 3, "expected": "969429" },
+      { "counter": 4, "expected": "338314" },
+      { "counter": 5, "expected": "254676" },
+      { "counter": 6, "expected": "287922" },
+      { "counter": 7, "expected": "162583" },
+      { "counter": 8, "expected": "399871" },
+      { "counter": 9, "expected": "520489" }
+    ]
+  },
+  "totp_rfc6238": [
+    {
+      "name": "SHA1-8",
+      "secret_base32": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "algorithm": "SHA1",
+      "digits": 8,
+      "period": 30,
+      "cases": [
+        { "timestamp_sec": 59, "expected": "94287082" },
+        { "timestamp_sec": 1111111109, "expected": "07081804" },
+        { "timestamp_sec": 1111111111, "expected": "14050471" },
+        { "timestamp_sec": 1234567890, "expected": "89005924" },
+        { "timestamp_sec": 2000000000, "expected": "69279037" }
+      ]
+    },
+    {
+      "name": "SHA256-8",
+      "secret_base32": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA",
+      "algorithm": "SHA256",
+      "digits": 8,
+      "period": 30,
+      "cases": [
+        { "timestamp_sec": 59, "expected": "46119246" },
+        { "timestamp_sec": 1111111109, "expected": "68084774" },
+        { "timestamp_sec": 1111111111, "expected": "67062674" },
+        { "timestamp_sec": 1234567890, "expected": "91819424" },
+        { "timestamp_sec": 2000000000, "expected": "90698825" }
+      ]
+    },
+    {
+      "name": "SHA512-8",
+      "secret_base32": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNA",
+      "algorithm": "SHA512",
+      "digits": 8,
+      "period": 30,
+      "cases": [
+        { "timestamp_sec": 59, "expected": "90693936" },
+        { "timestamp_sec": 1111111109, "expected": "25091201" },
+        { "timestamp_sec": 1111111111, "expected": "99943326" },
+        { "timestamp_sec": 1234567890, "expected": "93441116" },
+        { "timestamp_sec": 2000000000, "expected": "38618901" }
+      ]
+    }
+  ],
+  "steam_guard": {
+    "secret_base32": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+    "alphabet": "23456789BCDFGHJKMNPQRTVWXY",
+    "cases": [
+      { "timestamp_sec": 59, "expected": "PV9M4" },
+      { "timestamp_sec": 1234567890, "expected": "VHHQY" }
+    ]
+  },
+  "otpauth_uris": [
+    {
+      "uri": "otpauth://totp/GitHub:alice%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=GitHub&algorithm=SHA1&digits=6&period=30",
+      "expected": {
+        "token_type": "totp",
+        "issuer": "GitHub",
+        "account": "alice@example.com",
+        "secret": "JBSWY3DPEHPK3PXP",
+        "algorithm": "SHA1",
+        "digits": 6,
+        "period": 30
+      }
+    },
+    {
+      "uri": "otpauth://hotp/Corp:ops?secret=jbsw-y3dp%20ehpk-3pxp&counter=42&digits=8&algorithm=SHA256",
+      "expected": {
+        "token_type": "hotp",
+        "issuer": "Corp",
+        "account": "ops",
+        "secret": "JBSWY3DPEHPK3PXP",
+        "algorithm": "SHA256",
+        "digits": 8,
+        "counter": 42
+      }
+    },
+    {
+      "uri": "otpauth://totp/Steam:player1?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Steam&encoder=steam",
+      "expected": {
+        "token_type": "steam",
+        "issuer": "Steam",
+        "account": "player1",
+        "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+        "algorithm": "SHA1",
+        "digits": 5,
+        "period": 30
+      }
+    }
+  ]
+}

@@ -1,0 +1,1015 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>时之钥 · 自建同步控制台</title>
+  <link rel="icon" type="image/png" href="./logo.png" />
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f4f6fa;
+      --surface: #ffffff;
+      --surface-2: #f0f3f8;
+      --hover: #e7edf7;
+      --border: #e3e8f0;
+      --shadow: 0 2px 10px rgba(15, 23, 42, 0.045);
+      --text: #182230;
+      --muted: #66758c;
+      --accent: #006eff;
+      --accent-hover: #005ad6;
+      --accent-soft: rgba(0, 110, 255, 0.1);
+      --ok: #16a34a;
+      --ok-soft: rgba(22, 163, 74, 0.11);
+      --warn: #d97706;
+      --warn-soft: rgba(217, 119, 6, 0.12);
+      --danger: #dc2626;
+      --danger-soft: rgba(220, 38, 38, 0.1);
+      --radius: 12px;
+    }
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #111620;
+      --surface: #181f2c;
+      --surface-2: #20293a;
+      --hover: #283449;
+      --border: #2a364c;
+      --shadow: 0 4px 16px rgba(0, 0, 0, 0.24);
+      --text: #eef3fb;
+      --muted: #8ea0ba;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --accent-soft: rgba(59, 130, 246, 0.16);
+      --ok: #22c55e;
+      --ok-soft: rgba(34, 197, 94, 0.15);
+      --warn: #f59e0b;
+      --warn-soft: rgba(245, 158, 11, 0.16);
+      --danger: #f87171;
+      --danger-soft: rgba(239, 68, 68, 0.15);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI Variable Text", "Microsoft YaHei UI", sans-serif;
+      font-size: 13.5px; line-height: 1.5;
+    }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 18px 20px 52px; }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+      padding: 13px 18px; background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); box-shadow: var(--shadow); margin-bottom: 14px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo { width: 40px; height: 40px; border-radius: 10px; object-fit: contain; display: block; flex-shrink: 0; }
+    .title { font-size: 16.5px; font-weight: 700; margin: 0; letter-spacing: -0.01em; }
+    .muted { color: var(--muted); font-size: 12.5px; margin: 0; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px 18px; box-shadow: var(--shadow); margin-bottom: 14px;
+    }
+    .auth-card { max-width: 420px; margin: 56px auto 0; padding: 24px; }
+    .stack { display: flex; flex-direction: column; gap: 11px; }
+    .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .between { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 14px; }
+    .stat-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 13px 16px; box-shadow: var(--shadow);
+    }
+    .stat-val { font-size: 20px; font-weight: 700; margin-top: 3px; }
+    .stat-val.sm { font-size: 13.5px; font-weight: 600; word-break: break-all; }
+    .seg-tabs {
+      display: inline-flex; gap: 4px; background: var(--surface-2); padding: 4px;
+      border-radius: 10px; border: 1px solid var(--border);
+    }
+    .tab-btn {
+      border: 0; background: transparent; color: var(--muted); padding: 6px 14px;
+      border-radius: 7px; font-weight: 600; font-size: 13px; cursor: pointer;
+    }
+    .tab-btn.active { background: var(--surface); color: var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+    .badge {
+      display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px;
+      font-size: 11.5px; font-weight: 500; background: var(--surface-2); color: var(--muted);
+    }
+    .badge.admin { background: var(--accent-soft); color: var(--accent); }
+    .badge.ok { background: var(--ok-soft); color: var(--ok); }
+    .badge.warn { background: var(--warn-soft); color: var(--warn); }
+    .badge.danger { background: var(--danger-soft); color: var(--danger); }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; font-weight: 500; }
+    input, select, textarea {
+      width: 100%; padding: 8px 11px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--text); font: inherit; outline: none; transition: border-color .15s;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--accent); background: var(--surface); }
+    textarea { min-height: 92px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; }
+    .chk-row { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; }
+    .chk-row input { width: auto; accent-color: var(--accent); cursor: pointer; }
+    .fs-list { max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+    .fs-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 10px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--border);
+      cursor: pointer; transition: .12s;
+    }
+    .fs-row:hover { background: var(--hover); border-color: var(--accent); }
+    button {
+      padding: 6.5px 13px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); font: inherit; font-weight: 500; cursor: pointer; transition: .15s;
+    }
+    button:hover { background: var(--hover); }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+    button.primary:hover { background: var(--accent-hover); }
+    button.danger { color: var(--danger); border-color: rgba(220,38,38,0.32); background: var(--danger-soft); }
+    button.danger:hover { filter: brightness(0.95); }
+    button.sm { padding: 4px 10px; font-size: 12px; }
+    .space-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 12px; }
+    .space-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 15px 16px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 10px;
+    }
+    .list-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      padding: 11px 13px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border);
+    }
+    .mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; word-break: break-all; }
+    .err { color: var(--danger); font-size: 12.5px; }
+    .overlay {
+      position: fixed; inset: 0; background: rgba(15,23,42,0.48); backdrop-filter: blur(5px);
+      display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50;
+    }
+    .overlay[hidden] { display: none; }
+    .modal {
+      width: 100%; max-width: 520px; max-height: 86vh; overflow-y: auto;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      padding: 18px 20px; box-shadow: 0 18px 42px rgba(0,0,0,0.22);
+    }
+    .qr-wrap { background: #fff; padding: 10px; border-radius: 12px; display: inline-flex; margin: 6px auto; border: 1px solid #e3e8f0; }
+    .toast {
+      position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%);
+      background: #182230; color: #fff; padding: 8px 16px; border-radius: 999px;
+      font-size: 12.5px; box-shadow: 0 8px 24px rgba(0,0,0,0.22); z-index: 90;
+    }
+    .toast[hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <div id="app" class="wrap"></div>
+  <div id="toast" class="toast" hidden></div>
+  <div id="modal-overlay" class="overlay" hidden>
+    <div class="modal">
+      <div class="between" style="margin-bottom:12px">
+        <strong id="modal-title" style="font-size:15px"></strong>
+        <button id="modal-close" type="button" class="sm">✕</button>
+      </div>
+      <div id="modal-body" class="stack"></div>
+    </div>
+  </div>
+  <script>
+    const app = document.getElementById("app");
+    const overlay = document.getElementById("modal-overlay");
+    const modalTitle = document.getElementById("modal-title");
+    const modalBody = document.getElementById("modal-body");
+    const toastEl = document.getElementById("toast");
+    document.getElementById("modal-close").onclick = () => (overlay.hidden = true);
+    overlay.onclick = (e) => { if (e.target === overlay) overlay.hidden = true; };
+
+    let activeTab = "spaces";
+    let currentStatus = null;
+    const isFnOSFrame = location.pathname.startsWith("/app/tokikey");
+
+    function initTheme() {
+      const saved = localStorage.getItem("tokikey_web_theme");
+      const dark = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+      document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+    }
+    function toggleTheme() {
+      const cur = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", cur);
+      localStorage.setItem("tokikey_web_theme", cur);
+      if (currentStatus?.authenticated) renderDashboard(currentStatus);
+    }
+    initTheme();
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.hidden = false;
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => (toastEl.hidden = true), 2400);
+    }
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+    }
+    function relUrl(path) {
+      return path.startsWith("/") ? "." + path : path;
+    }
+    async function api(path, opts = {}) {
+      const res = await fetch(relUrl(path), {
+        headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
+        ...opts,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+      return data;
+    }
+    function clientOrigin(st) {
+      if (st?.public_url) {
+        return st.public_url.replace(/\/+$/, "");
+      }
+      if (isFnOSFrame) {
+        const port = st?.service_port || 18720;
+        return `${location.protocol}//${location.hostname}:${port}`;
+      }
+      return location.origin;
+    }
+    function openModal(title, html) {
+      modalTitle.textContent = title;
+      modalBody.innerHTML = html;
+      overlay.hidden = false;
+    }
+    function copyText(text, btn, label) {
+      const done = () => {
+        showToast("已复制到剪贴板");
+        if (btn && label) { btn.textContent = "已复制"; setTimeout(() => (btn.textContent = label), 1500); }
+      };
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+      } else {
+        fallbackCopy(text, done);
+      }
+    }
+    function fallbackCopy(text, done) {
+      const ta = document.createElement("textarea");
+      ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand("copy"); } catch {}
+      ta.remove(); done();
+    }
+
+    async function boot() {
+      const st = await api("/api/admin/status");
+      currentStatus = st;
+      if (!st.initialized) return renderSetup();
+      const inviteCode = new URLSearchParams(location.search).get("invite");
+      if (inviteCode && !st.authenticated) return renderInviteRegister(inviteCode);
+      if (!st.authenticated) return renderLogin();
+      return renderDashboard(st);
+    }
+
+    function renderSetup() {
+      app.innerHTML = `
+        <div class="card auth-card stack">
+          <div class="brand">
+            <img class="logo" src="./logo.png" alt="时之钥" />
+            <div><h1 class="title">首次部署 · 初始化超级管理员</h1><p class="muted">设置完成后将自动创建默认空间 <code>personal</code></p></div>
+          </div>
+          <div><label>超级管理员账号</label><input id="su-user" placeholder="例如 admin" autocomplete="username" /></div>
+          <div><label>超级管理员密码（至少 6 位）</label><input id="su-pass" type="password" autocomplete="new-password" /></div>
+          <div id="su-err" class="err"></div>
+          <button id="su-btn" class="primary" type="button">完成初始化并进入控制台</button>
+        </div>`;
+      document.getElementById("su-btn").onclick = async () => {
+        const err = document.getElementById("su-err"); err.textContent = "";
+        try {
+          await api("/api/admin/setup", {
+            method: "POST",
+            body: JSON.stringify({ username: document.getElementById("su-user").value.trim(), password: document.getElementById("su-pass").value }),
+          });
+          boot();
+        } catch (e) { err.textContent = e.message; }
+      };
+    }
+
+    async function renderInviteRegister(code) {
+      try {
+        const info = await api(`/api/admin/invite/${encodeURIComponent(code)}`);
+        const expStr = info.expires_at_ms ? new Date(info.expires_at_ms).toLocaleString() : "长期有效";
+        app.innerHTML = `
+          <div class="card auth-card stack">
+            <div class="brand">
+              <img class="logo" src="./logo.png" alt="时之钥" />
+              <div><h1 class="title">受邀注册 · 时之钥同步账号</h1><p class="muted">管理员 <strong>${esc(info.created_by)}</strong> 邀请你使用本同步服务端</p></div>
+            </div>
+            ${info.note ? `<div class="badge ok">邀请备注：${esc(info.note)}</div>` : ""}
+            <p class="muted">注册后自动分配独立隔离的个人空间，其他人无法查看你的数据。有效期至：${esc(expStr)}</p>
+            <div><label>自定义用户名（2-32 位字母/数字/_/-）</label><input id="rg-user" autocomplete="username" placeholder="例如 alice" /></div>
+            <div><label>设置登录密码（至少 6 位）</label><input id="rg-pass" type="password" autocomplete="new-password" /></div>
+            <div><label>确认密码</label><input id="rg-pass2" type="password" autocomplete="new-password" /></div>
+            <div id="rg-err" class="err"></div>
+            <button id="rg-btn" class="primary" type="button">完成注册并进入我的空间</button>
+            <button id="rg-back" type="button">已有账号？返回登录</button>
+          </div>`;
+        document.getElementById("rg-back").onclick = () => { history.replaceState(null, "", location.pathname); renderLogin(); };
+        document.getElementById("rg-btn").onclick = async () => {
+          const err = document.getElementById("rg-err"); err.textContent = "";
+          const p1 = document.getElementById("rg-pass").value;
+          if (p1 !== document.getElementById("rg-pass2").value) { err.textContent = "两次输入的密码不一致"; return; }
+          try {
+            await api("/api/admin/register", {
+              method: "POST",
+              body: JSON.stringify({ code, username: document.getElementById("rg-user").value.trim(), password: p1 }),
+            });
+            history.replaceState(null, "", location.pathname);
+            boot();
+          } catch (e) { err.textContent = e.message; }
+        };
+      } catch (e) {
+        app.innerHTML = `
+          <div class="card auth-card stack">
+            <h1 class="title">邀请链接不可用</h1>
+            <p class="err">${esc(e.message)}</p>
+            <button id="rg-home" class="primary" type="button">返回登录页</button>
+          </div>`;
+        document.getElementById("rg-home").onclick = () => { history.replaceState(null, "", location.pathname); renderLogin(); };
+      }
+    }
+
+    function renderLogin() {
+      app.innerHTML = `
+        <div class="card auth-card stack">
+          <div class="brand">
+            <img class="logo" src="./logo.png" alt="时之钥" />
+            <div><h1 class="title">时之钥 · 自建同步控制台</h1><p class="muted">请使用管理员或受邀注册账号登录</p></div>
+          </div>
+          <div><label>用户名</label><input id="li-user" autocomplete="username" /></div>
+          <div><label>密码</label><input id="li-pass" type="password" autocomplete="current-password" /></div>
+          <div id="li-err" class="err"></div>
+          <button id="li-btn" class="primary" type="button">登录控制台</button>
+        </div>`;
+      const doLogin = async () => {
+        const err = document.getElementById("li-err"); err.textContent = "";
+        try {
+          await api("/api/admin/login", {
+            method: "POST",
+            body: JSON.stringify({ username: document.getElementById("li-user").value.trim(), password: document.getElementById("li-pass").value }),
+          });
+          boot();
+        } catch (e) { err.textContent = e.message; }
+      };
+      document.getElementById("li-btn").onclick = doLogin;
+      document.getElementById("li-pass").onkeydown = (e) => { if (e.key === "Enter") doLogin(); };
+    }
+
+    async function renderDashboard(st) {
+      const isAdmin = st.role === "super_admin";
+      if (!isAdmin) activeTab = "spaces";
+      if (st.is_public_https && activeTab === "site") activeTab = "spaces";
+      const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+      const syncAddr = clientOrigin(st);
+
+      const { spaces } = await api("/api/admin/spaces");
+      const totalTokens = spaces.reduce((a, b) => a + (b.active_count || 0), 0);
+
+      app.innerHTML = `
+        <div class="topbar">
+          <div class="brand">
+            <img class="logo" src="./logo.png" alt="时之钥" />
+            <div>
+              <div class="row">
+                <h1 class="title">时之钥 · 自建同步服务端</h1>
+                <span class="badge">v${esc(st.version)}</span>
+                <span class="badge ${isAdmin ? "admin" : "ok"}">${isAdmin ? "超级管理员" : "受邀用户"}：${esc(st.username)}</span>
+              </div>
+              <p class="muted">支持明文 / 端到端加密自由选择 · 空间按用户严格隔离</p>
+            </div>
+          </div>
+          <div class="row">
+            ${isAdmin ? `
+              <div class="seg-tabs">
+                <button type="button" class="tab-btn ${activeTab === "spaces" ? "active" : ""}" id="tab-spaces">空间配置</button>
+                <button type="button" class="tab-btn ${activeTab === "users" ? "active" : ""}" id="tab-users">用户与邀请</button>
+                <button type="button" class="tab-btn ${activeTab === "audit" ? "active" : ""}" id="tab-audit">安全日志</button>
+                ${!st.is_public_https ? `<button type="button" class="tab-btn ${activeTab === "site" ? "active" : ""}" id="tab-site">HTTPS 与站点</button>` : ""}
+              </div>` : ""}
+            ${activeTab === "spaces" ? `<button id="btn-new-space" class="primary" type="button">+ 新建空间</button>` : ""}
+            <button id="btn-theme" type="button">${isDark ? "☀ 浅色" : "☾ 深色"}</button>
+            <button id="btn-chpwd" type="button">改密</button>
+            <button id="btn-logout" type="button">退出</button>
+          </div>
+        </div>
+        <div class="stats">
+          <div class="stat-card"><div class="muted">可见同步空间</div><div class="stat-val">${spaces.length}</div></div>
+          <div class="stat-card"><div class="muted">有效令牌总数</div><div class="stat-val" style="color:var(--accent)">${totalTokens}</div></div>
+          <div class="stat-card">
+            <div class="between"><span class="muted">客户端同步地址</span><button type="button" class="sm" id="btn-copy-addr">复制</button></div>
+            <div class="stat-val sm mono">${esc(syncAddr)}</div>
+          </div>
+          <div class="stat-card">
+            <div class="between">
+              <span class="muted">HTTPS 独立端口</span>
+              <span class="badge ${st.tls_running ? "ok" : (st.tls_enabled ? "danger" : "")}">${st.tls_running ? "运行中" : (st.tls_enabled ? "异常" : "未启用")}</span>
+            </div>
+            <div class="stat-val sm">${st.tls_running ? `HTTPS :${st.tls_port} + HTTP :${st.service_port || 18720}` : `HTTP :${st.service_port || 18720}${isFnOSFrame ? " + app.sock" : ""}`}</div>
+          </div>
+        </div>
+        <div id="tab-body"></div>`;
+
+      document.getElementById("btn-theme").onclick = toggleTheme;
+      document.getElementById("btn-copy-addr").onclick = (e) => copyText(syncAddr, e.target, "复制");
+      document.getElementById("btn-logout").onclick = async () => { await api("/api/admin/logout", { method: "POST" }); activeTab = "spaces"; boot(); };
+      document.getElementById("btn-chpwd").onclick = () => showChangePasswordModal();
+      const newBtn = document.getElementById("btn-new-space");
+      if (newBtn) newBtn.onclick = () => showSpaceEditor(null);
+      if (isAdmin) {
+        document.getElementById("tab-spaces").onclick = () => { activeTab = "spaces"; renderDashboard(st); };
+        document.getElementById("tab-users").onclick = () => { activeTab = "users"; renderDashboard(st); };
+        document.getElementById("tab-audit").onclick = () => { activeTab = "audit"; renderDashboard(st); };
+        const siteTab = document.getElementById("tab-site");
+        if (siteTab) siteTab.onclick = () => { activeTab = "site"; renderDashboard(st); };
+      }
+
+      if (activeTab === "users" && isAdmin) {
+        await renderUsersTab(document.getElementById("tab-body"), st);
+      } else if (activeTab === "audit" && isAdmin) {
+        await renderAuditTab(document.getElementById("tab-body"), st);
+      } else if (activeTab === "site" && isAdmin) {
+        await renderSiteTab(document.getElementById("tab-body"), st);
+      } else {
+        renderSpacesTab(document.getElementById("tab-body"), st, spaces);
+      }
+    }
+
+    function renderSpacesTab(container, st, spaces) {
+      if (!spaces.length) {
+        container.innerHTML = `<div class="card"><p class="muted">当前还没有同步空间，点击右上角「+ 新建空间」即可创建。</p></div>`;
+        return;
+      }
+      container.innerHTML = `<div class="space-grid" id="space-grid"></div>`;
+      const grid = document.getElementById("space-grid");
+      for (const sp of spaces) {
+        const el = document.createElement("div");
+        el.className = "space-card";
+        const lastSync = sp.last_sync_ms ? new Date(sp.last_sync_ms).toLocaleString() : "尚未同步";
+        el.innerHTML = `
+          <div class="between">
+            <div class="row">
+              <strong style="font-size:15px">${esc(sp.id)}</strong>
+              ${st.role === "super_admin" && sp.owner ? `<span class="badge">归属：${esc(sp.owner)}</span>` : ""}
+            </div>
+            <span class="badge">版本 #${sp.latest_rev}</span>
+          </div>
+          <div class="muted">有效令牌：${sp.active_count} · 已删墓碑：${sp.deleted_count} · 历史快照：${sp.snapshot_count}</div>
+          <div class="muted">鉴权：独立密钥${sp.has_account ? " + 空间账号(" + esc(sp.username) + ")" : " / 归属用户账号密码"}</div>
+          <div class="muted">最近同步：${esc(lastSync)}</div>
+          <div class="row" style="padding-top:6px;border-top:1px solid var(--border)">
+            <button type="button" class="primary sm" data-act="pair">扫码配对</button>
+            <button type="button" class="sm" data-act="snaps">历史回滚</button>
+            <button type="button" class="sm" data-act="edit">账号/密钥</button>
+            <button type="button" class="sm" data-act="rotate">轮换密钥</button>
+            <button type="button" class="danger sm" data-act="del">删除</button>
+          </div>`;
+        el.querySelector('[data-act="pair"]').onclick = () => showPairModal(sp, st);
+        el.querySelector('[data-act="snaps"]').onclick = () => showSnapshotsModal(sp.id);
+        el.querySelector('[data-act="edit"]').onclick = () => showSpaceEditor(sp);
+        el.querySelector('[data-act="rotate"]').onclick = async () => {
+          if (!confirm(`确定轮换空间「${sp.id}」的访问密钥？旧密钥将立即失效。`)) return;
+          try { await api(`/api/admin/spaces/${encodeURIComponent(sp.id)}/rotate-token`, { method: "POST" }); showToast("密钥已轮换"); renderDashboard(st); }
+          catch (e) { alert(e.message); }
+        };
+        el.querySelector('[data-act="del"]').onclick = async () => {
+          if (!confirm(`确定删除空间「${sp.id}」及其全部云端数据和快照吗？此操作不可撤销。`)) return;
+          try { await api(`/api/admin/spaces/${encodeURIComponent(sp.id)}`, { method: "DELETE" }); showToast("空间已删除"); renderDashboard(st); }
+          catch (e) { alert(e.message); }
+        };
+        grid.appendChild(el);
+      }
+    }
+
+    function showSpaceEditor(sp) {
+      openModal(sp ? `管理空间 · ${sp.id}` : "新建同步空间", `
+        <div><label>空间 ID（3-64位字母/数字/_/-）</label><input id="sp-id" value="${esc(sp?.id || "")}" ${sp ? "readonly" : ""} placeholder="例如 personal / work" /></div>
+        ${sp ? `<div><label>当前空间访问密钥 (Bearer Token)</label><div class="mono" style="padding:8px;background:var(--surface-2);border-radius:8px">${esc(sp.token)}</div></div>` : ""}
+        <div><label>可选：空间独立登录账号（留空则直接用当前登录账号或访问密钥）</label><input id="sp-user" value="${esc(sp?.username || "")}" placeholder="可选" /></div>
+        <div><label>空间独立密码（留空则不改）</label><input id="sp-pass" type="password" placeholder="至少 4 位" /></div>
+        <div id="sp-err" class="err"></div>
+        <div class="between">
+          ${sp ? `<button id="sp-del" class="danger" type="button">删除空间</button>` : `<span></span>`}
+          <div class="row">
+            ${sp?.has_account ? `<button id="sp-clr" type="button">清除空间账号</button>` : ""}
+            <button id="sp-save" class="primary" type="button">保存</button>
+          </div>
+        </div>`);
+      document.getElementById("sp-save").onclick = async () => {
+        const err = document.getElementById("sp-err"); err.textContent = "";
+        try {
+          await api("/api/admin/spaces", {
+            method: "POST",
+            body: JSON.stringify({
+              id: document.getElementById("sp-id").value.trim(),
+              username: document.getElementById("sp-user").value.trim(),
+              password: document.getElementById("sp-pass").value,
+              clear_account: false,
+            }),
+          });
+          overlay.hidden = true; showToast("空间配置已保存"); boot();
+        } catch (e) { err.textContent = e.message; }
+      };
+      const clr = document.getElementById("sp-clr");
+      if (clr) clr.onclick = async () => {
+        await api("/api/admin/spaces", { method: "POST", body: JSON.stringify({ id: sp.id, clear_account: true }) });
+        overlay.hidden = true; boot();
+      };
+      const del = document.getElementById("sp-del");
+      if (del) del.onclick = async () => {
+        if (!confirm(`确定删除空间「${sp.id}」及其全部云端数据和快照吗？`)) return;
+        await api(`/api/admin/spaces/${encodeURIComponent(sp.id)}`, { method: "DELETE" });
+        overlay.hidden = true; showToast("空间已删除"); boot();
+      };
+    }
+
+    async function renderUsersTab(container, st) {
+      const [{ users }, { invites }] = await Promise.all([api("/api/admin/users"), api("/api/admin/invites")]);
+      const now = Date.now();
+      const baseOrigin = clientOrigin(st);
+      const invRows = invites.length ? invites.map(inv => {
+        const usable = !inv.revoked && !inv.used_by && (!inv.expires_at_ms || inv.expires_at_ms > now);
+        const link = `${baseOrigin}/?invite=${encodeURIComponent(inv.code)}`;
+        let badge = `<span class="badge ok">可使用</span>`;
+        if (inv.revoked) badge = `<span class="badge danger">已撤销</span>`;
+        else if (inv.used_by) badge = `<span class="badge">已注册：${esc(inv.used_by)}</span>`;
+        else if (inv.expires_at_ms && inv.expires_at_ms <= now) badge = `<span class="badge warn">已过期</span>`;
+        const expText = inv.expires_at_ms ? `截止 ${new Date(inv.expires_at_ms).toLocaleString()}` : "永不过期";
+        return `
+          <div class="list-row">
+            <div>
+              <div class="row">${badge} <strong>${esc(inv.note || "未填备注")}</strong> <span class="mono muted">${esc(inv.code)}</span></div>
+              <div class="muted">${esc(expText)} · 创建于 ${new Date(inv.created_at_ms).toLocaleString()}</div>
+            </div>
+            <div class="row">
+              ${usable ? `<button type="button" class="primary sm" data-copy-inv="${esc(link)}">复制邀请链接</button>` : ""}
+              ${usable ? `<button type="button" class="danger sm" data-rev-inv="${esc(inv.code)}">撤销</button>` : ""}
+            </div>
+          </div>`;
+      }).join("") : `<p class="muted">暂无邀请记录，可在上方生成一次性邀请链接发给好友或家人。</p>`;
+
+      const userRows = users.map(u => {
+        const isSelfAdmin = u.role === "super_admin";
+        return `
+          <div class="list-row">
+            <div>
+              <div class="row">
+                <strong>${esc(u.username)}</strong>
+                <span class="badge ${isSelfAdmin ? "admin" : "ok"}">${isSelfAdmin ? "超级管理员" : "普通用户"}</span>
+                ${u.disabled ? `<span class="badge danger">已禁用</span>` : ""}
+                ${u.note ? `<span class="badge">${esc(u.note)}</span>` : ""}
+              </div>
+              <div class="muted">名下空间：${u.space_count} 个 · 注册于 ${new Date(u.created_at_ms).toLocaleString()}</div>
+            </div>
+            <div class="row">
+              ${isSelfAdmin ? `<span class="muted">超级管理员</span>` : `
+                <button type="button" class="sm" data-reset-u="${esc(u.username)}">重置密码</button>
+                <button type="button" class="sm" data-toggle-u="${esc(u.username)}" data-dis="${u.disabled ? "0" : "1"}">${u.disabled ? "启用" : "禁用"}</button>
+                <button type="button" class="danger sm" data-del-u="${esc(u.username)}">删除用户</button>
+              `}
+            </div>
+          </div>`;
+      }).join("");
+
+      container.innerHTML = `
+        <div class="card stack">
+          <strong>生成好友邀请链接（一次性有效）</strong>
+          <p class="muted">受邀人打开链接即可自行注册并获分配独立同步空间（若套了公网反代域名，把链接域名替换成你的公网域名即可）。</p>
+          <div class="row">
+            <div style="flex:2;min-width:180px"><label>备注（可选，例如：给朋友小明 / 家人）</label><input id="inv-note" placeholder="方便识别是谁注册的" /></div>
+            <div style="flex:1;min-width:130px"><label>有效期</label>
+              <select id="inv-ttl">
+                <option value="24">24 小时</option>
+                <option value="168" selected>7 天</option>
+                <option value="720">30 天</option>
+                <option value="0">永不过期</option>
+              </select>
+            </div>
+            <div style="align-self:flex-end"><button id="inv-create" class="primary" type="button">+ 生成邀请链接</button></div>
+          </div>
+          <div id="inv-latest" style="display:none" class="list-row">
+            <div class="mono" id="inv-latest-url" style="flex:1"></div>
+            <button id="inv-latest-copy" class="primary sm" type="button">复制链接</button>
+          </div>
+        </div>
+        <div class="card stack"><strong>已注册用户（${users.length}）</strong>${userRows}</div>
+        <div class="card stack"><strong>邀请记录（${invites.length}）</strong>${invRows}</div>`;
+
+      document.getElementById("inv-create").onclick = async () => {
+        try {
+          const inv = await api("/api/admin/invites", {
+            method: "POST",
+            body: JSON.stringify({ note: document.getElementById("inv-note").value.trim(), ttl_hours: Number(document.getElementById("inv-ttl").value) }),
+          });
+          const url = `${baseOrigin}/?invite=${encodeURIComponent(inv.code)}`;
+          await renderUsersTab(container, st);
+          const box = document.getElementById("inv-latest");
+          box.style.display = "flex";
+          document.getElementById("inv-latest-url").textContent = url;
+          document.getElementById("inv-latest-copy").onclick = (e) => copyText(url, e.target, "复制链接");
+          copyText(url, document.getElementById("inv-latest-copy"), "复制链接");
+        } catch (e) { alert(e.message); }
+      };
+      container.querySelectorAll("[data-copy-inv]").forEach(btn => { btn.onclick = () => copyText(btn.dataset.copyInv, btn, "复制邀请链接"); });
+      container.querySelectorAll("[data-rev-inv]").forEach(btn => {
+        btn.onclick = async () => {
+          if (!confirm("确定撤销此邀请链接？")) return;
+          await api(`/api/admin/invites/${encodeURIComponent(btn.dataset.revInv)}`, { method: "DELETE" });
+          renderUsersTab(container, st);
+        };
+      });
+      container.querySelectorAll("[data-toggle-u]").forEach(btn => {
+        btn.onclick = async () => {
+          const disabled = btn.dataset.dis === "1";
+          if (!confirm(`确定${disabled ? "禁用" : "启用"}用户「${btn.dataset.toggleU}」吗？${disabled ? "禁用后该用户及其空间将立即无法同步或登录。" : ""}`)) return;
+          await api(`/api/admin/users/${encodeURIComponent(btn.dataset.toggleU)}/toggle`, { method: "POST", body: JSON.stringify({ disabled }) });
+          renderUsersTab(container, st);
+        };
+      });
+      container.querySelectorAll("[data-reset-u]").forEach(btn => {
+        btn.onclick = async () => {
+          const np = prompt(`请输入用户「${btn.dataset.resetU}」的新密码（至少 6 位）：`);
+          if (!np) return;
+          try { await api(`/api/admin/users/${encodeURIComponent(btn.dataset.resetU)}/reset-password`, { method: "POST", body: JSON.stringify({ new_password: np }) }); showToast("密码已重置"); }
+          catch (e) { alert(e.message); }
+        };
+      });
+      container.querySelectorAll("[data-del-u]").forEach(btn => {
+        btn.onclick = async () => {
+          if (!confirm(`确定删除用户「${btn.dataset.delU}」及其名下全部同步空间吗？`)) return;
+          await api(`/api/admin/users/${encodeURIComponent(btn.dataset.delU)}?delete_spaces=true`, { method: "DELETE" });
+          renderUsersTab(container, st);
+        };
+      });
+    }
+
+    function showChangePasswordModal() {
+      openModal("修改当前账号密码", `
+        <div><label>原密码</label><input id="cp-old" type="password" autocomplete="current-password" /></div>
+        <div><label>新密码（至少 6 位）</label><input id="cp-new" type="password" autocomplete="new-password" /></div>
+        <div id="cp-err" class="err"></div>
+        <div class="row" style="justify-content:flex-end"><button id="cp-save" class="primary" type="button">保存新密码</button></div>`);
+      document.getElementById("cp-save").onclick = async () => {
+        const err = document.getElementById("cp-err"); err.textContent = "";
+        try {
+          await api("/api/admin/change-password", {
+            method: "POST",
+            body: JSON.stringify({ old_password: document.getElementById("cp-old").value, new_password: document.getElementById("cp-new").value }),
+          });
+          overlay.hidden = true; showToast("密码修改成功");
+        } catch (e) { err.textContent = e.message; }
+      };
+    }
+
+    async function showPairModal(sp, st) {
+      const defOrigin = clientOrigin(st);
+      openModal(`一键扫码配对 · ${sp.id}`, `
+        <p class="muted">用手机端「时之钥」扫码，或复制链接粘贴到 PC 端同步设置即可一键配对。${isFnOSFrame ? "（已自动填入飞牛直连端口，如配置了反代域名请直接修改下方地址）" : ""}</p>
+        <div><label>客户端访问地址（局域网 IP:端口 或 HTTPS 反代域名）</label><input id="pr-url" value="${esc(defOrigin)}" /></div>
+        <div><label>客户端鉴权方式</label>
+          <select id="pr-auth">
+            <option value="token">访问密钥（推荐：含独立 Bearer Token，扫码免敲密钥）</option>
+            <option value="account">账号密码模式（扫码填入地址与空间，客户端另输账号密码）</option>
+          </select>
+        </div>
+        <div style="text-align:center"><div class="qr-wrap"><img id="pr-img" width="240" height="240" alt="配对二维码" /></div></div>
+        <div class="mono" id="pr-uri" style="padding:8px;background:var(--surface-2);border-radius:8px"></div>
+        <div class="row" style="justify-content:flex-end"><button id="pr-copy" class="primary" type="button">复制配对链接</button></div>`);
+      const refreshQR = async () => {
+        const srv = encodeURIComponent(document.getElementById("pr-url").value.trim());
+        const auth = encodeURIComponent(document.getElementById("pr-auth").value);
+        const base = `/api/admin/spaces/${encodeURIComponent(sp.id)}/pair-qr?server=${srv}&auth=${auth}`;
+        document.getElementById("pr-img").src = relUrl(base + "&_t=" + Date.now());
+        const { uri } = await api(base + "&format=uri");
+        document.getElementById("pr-uri").textContent = uri;
+      };
+      document.getElementById("pr-url").oninput = refreshQR;
+      document.getElementById("pr-auth").onchange = refreshQR;
+      document.getElementById("pr-copy").onclick = (e) => copyText(document.getElementById("pr-uri").textContent, e.target, "复制配对链接");
+      refreshQR();
+    }
+
+    async function showSnapshotsModal(spaceId) {
+      const data = await api(`/api/admin/spaces/${encodeURIComponent(spaceId)}/snapshots`);
+      const snapshots = data.snapshots || [];
+      const history = data.history || [];
+      const histHtml = history.length ? `
+        <strong style="margin-top:4px">最近设备同步变更记录（${history.length}）</strong>
+        <div class="stack" style="max-height:190px;overflow-y:auto">
+          ${history.map(h => `
+            <div class="list-row">
+              <div>
+                <div class="row"><span class="badge admin">${esc(h.device_name || "未知设备")}</span><strong>版本 #${h.rev}</strong><span class="muted">变更 ${h.accepted} 条</span></div>
+                <div class="muted">${new Date(h.time_ms).toLocaleString()} · ${esc(h.summary || "")}</div>
+              </div>
+            </div>`).join("")}
+        </div>` : "";
+      const snapHtml = snapshots.length ? `
+        <strong style="margin-top:6px">历史备份快照（${snapshots.length} / 最多保留 ${data.max_snapshots || 30} 份）</strong>
+        ${snapshots.map(sn => `
+          <div class="list-row">
+            <div>
+              <div><strong>版本 #${sn.rev}</strong> · 有效 ${sn.active_count} 条（共 ${sn.total_count} 条）</div>
+              <div class="muted">${new Date(sn.created_at_ms).toLocaleString()} · ${esc(sn.note || "")}</div>
+            </div>
+            <button type="button" class="primary sm" data-snap="${esc(sn.id)}">回滚到此版本</button>
+          </div>`).join("")}` : `<p class="muted">该空间尚未产生变更前快照。每次同步发生实质变更时都会自动滚动保存，最多保留 30 份历史备份。</p>`;
+      openModal(`同步记录与历史回滚 · ${spaceId}`, `<p class="muted">内容完全相同的同步不会产生多余快照。误删令牌后可直接回滚到任一历史备份，各设备下次同步自动恢复。</p>${histHtml}${snapHtml}`);
+      modalBody.querySelectorAll("[data-snap]").forEach(btn => {
+        btn.onclick = async () => {
+          if (!confirm("确定将该空间回滚到此历史快照吗？")) return;
+          await api(`/api/admin/spaces/${encodeURIComponent(spaceId)}/rollback`, {
+            method: "POST",
+            body: JSON.stringify({ snapshot_id: btn.dataset.snap }),
+          });
+          overlay.hidden = true; showToast("已回滚至历史快照"); boot();
+        };
+      });
+    }
+
+    async function renderSiteTab(container, st) {
+      const data = await api("/api/admin/site");
+      const tls = data.tls || {};
+      const ts = data.tls_status || {};
+      const cert = ts.cert || null;
+      const certBox = cert ? `
+        <div class="list-row">
+          <div class="stack" style="gap:4px">
+            <div class="row">
+              <span class="badge ${cert.expired ? "danger" : (cert.days_left <= 15 ? "warn" : "ok")}">${cert.expired ? "已过期" : `剩余 ${cert.days_left} 天`}</span>
+              <strong>${esc(cert.subject || "未知域名")}</strong>
+              <span class="muted">签发者：${esc(cert.issuer || "-")}</span>
+            </div>
+            ${cert.sans?.length ? `<div class="muted mono">SAN：${esc(cert.sans.join(", "))}</div>` : ""}
+            <div class="muted">有效期：${new Date(cert.not_before_ms).toLocaleDateString()} ~ ${new Date(cert.not_after_ms).toLocaleString()} · 加载于 ${ts.loaded_at_ms ? new Date(ts.loaded_at_ms).toLocaleString() : "-"}</div>
+          </div>
+          ${tls.enabled ? `<button type="button" class="sm" id="btn-reload-cert">立即重载证书</button>` : ""}
+        </div>` : "";
+
+      container.innerHTML = `
+        <div class="card stack">
+          <div class="between">
+            <strong>运行状态 · 双端口并行架构</strong>
+            <span class="badge ${ts.running ? "ok" : (tls.enabled ? "danger" : "")}">${ts.running ? `HTTPS 运行中 (${esc(ts.addr)})` : (tls.enabled ? "HTTPS 启动异常" : "HTTPS 未启用")}</span>
+          </div>
+          <p class="muted">HTTP（:${esc(data.http_port)}）与飞牛桌面入口（app.sock）始终保持可用，不会因证书过期或配置错误而锁死控制台。NAS 本地路径模式会自动监测文件变更，计划任务更新证书后零重启生效。</p>
+          ${ts.last_error ? `<div class="err">最近错误：${esc(ts.last_error)}</div>` : ""}
+          ${certBox}
+        </div>
+        <div class="card stack">
+          <strong>站点对外访问地址（可选）</strong>
+          <p class="muted">配置后，全站「客户端同步地址」「扫码配对二维码」「好友邀请链接」将统一使用此地址（例如公网反代或端口转发地址 <code>https://auth.example.com:18721</code>）。</p>
+          <div class="row">
+            <div style="flex:1;min-width:240px"><input id="st-pub" value="${esc(data.public_url || "")}" placeholder="例如 https://auth.example.com:18721（留空则自动推断）" /></div>
+            <button type="button" class="sm" id="st-pub-fill">填入当前地址</button>
+            <button type="button" class="sm" id="st-pub-clr">清空</button>
+          </div>
+        </div>
+        <div class="card stack">
+          <strong>公网安全防护（强烈推荐）</strong>
+          <label class="chk-row" style="margin:0;color:var(--text)"><input type="checkbox" id="st-hide-pub-admin" ${data.disable_public_admin ? "checked" : ""} /> 公网 HTTPS 端口仅开放客户端同步（隐藏 Web 管理控制台，公网访问直接返回 404）</label>
+          <p class="muted">开启后，公网端口仅响应手机/PC 同步接口 <code>/api/v1/*</code>，外部扫描器无法探测到管理后台；你仍可随时通过飞牛桌面图标或内网 HTTP 端口管理空间。此外，证书配置与 NAS 目录浏览已硬性禁止从公网端口访问。</p>
+          <label class="chk-row" style="margin:6px 0 0;color:var(--text)"><input type="checkbox" id="st-trust-proxy" ${data.trust_proxy_ip ? "checked" : ""} /> 信任来自内网 / WireGuard 网关的反代真实 IP（<code>X-Real-IP</code> / <code>X-Forwarded-For</code>）</label>
+          <p class="muted">仅当使用宝塔/Nginx/Caddy 等反向代理转发到本服务时勾选（仅认来自内网/WG 网关的请求头，外部直连无法伪造；四层 PROXY Protocol v1/v2 已默认自动兼容）。</p>
+        </div>
+        <div class="card stack">
+          <div class="between">
+            <label class="chk-row" style="margin:0;color:var(--text)"><input type="checkbox" id="st-tls-en" ${tls.enabled ? "checked" : ""} /> 启用独立 HTTPS 端口</label>
+            <span class="muted">推荐端口 :18721（四层端口转发或直连直接指向此端口）</span>
+          </div>
+          <div class="row">
+            <div style="flex:1;min-width:180px"><label>HTTPS 监听地址 / 端口</label><input id="st-tls-addr" value="${esc(tls.addr || ":18721")}" placeholder=":18721" /></div>
+            <div style="flex:1;min-width:220px"><label>证书来源模式</label>
+              <select id="st-tls-src">
+                <option value="path" ${tls.source !== "upload" ? "selected" : ""}>NAS 本地路径（推荐：自动监测续签热重载）</option>
+                <option value="upload" ${tls.source === "upload" ? "selected" : ""}>手动上传 / 粘贴 PEM 证书</option>
+              </select>
+            </div>
+          </div>
+          <div id="st-box-path" class="stack">
+            <div><label>证书文件路径（fullchain.crt / fullchain.pem）</label>
+              <div class="row"><input id="st-cert-path" style="flex:1" value="${esc(tls.cert_path || "")}" placeholder="/usr/trim/var/trim_connect/ssls/<域名>/<目录>/fullchain.crt" /><button type="button" class="sm" id="btn-pick-cert">浏览 NAS 目录</button></div>
+            </div>
+            <div><label>私钥文件路径（privkey.pem / .key）</label>
+              <div class="row"><input id="st-key-path" style="flex:1" value="${esc(tls.key_path || "")}" placeholder="/usr/trim/var/trim_connect/ssls/<域名>/<目录>/private.key" /><button type="button" class="sm" id="btn-pick-key">浏览 NAS 目录</button></div>
+            </div>
+          </div>
+          <div id="st-box-upload" class="stack" style="display:none">
+            <div>
+              <div class="between"><label>证书 PEM 内容${tls.has_cert_pem ? "（已保存，留空保持不变）" : ""}</label><input type="file" id="st-cert-file" accept=".pem,.crt,.cer" style="width:auto;padding:3px 6px;font-size:12px" /></div>
+              <textarea id="st-cert-pem" placeholder="-----BEGIN CERTIFICATE-----"></textarea>
+            </div>
+            <div>
+              <div class="between"><label>私钥 PEM 内容${tls.has_key_pem ? "（已安全保存，留空保持不变）" : ""}</label><input type="file" id="st-key-file" accept=".key,.pem" style="width:auto;padding:3px 6px;font-size:12px" /></div>
+              <textarea id="st-key-pem" placeholder="-----BEGIN PRIVATE KEY-----"></textarea>
+            </div>
+          </div>
+          <div id="st-err" class="err"></div>
+          <div class="row" style="justify-content:flex-end">
+            <button type="button" class="primary" id="st-save">保存并立即应用（免重启）</button>
+          </div>
+        </div>`;
+
+      const srcSel = document.getElementById("st-tls-src");
+      const syncBoxes = () => {
+        const up = srcSel.value === "upload";
+        document.getElementById("st-box-path").style.display = up ? "none" : "flex";
+        document.getElementById("st-box-upload").style.display = up ? "flex" : "none";
+      };
+      srcSel.onchange = syncBoxes;
+      syncBoxes();
+
+      const bindFile = (fileId, textId) => {
+        document.getElementById(fileId).onchange = (e) => {
+          const f = e.target.files?.[0];
+          if (!f) return;
+          const rd = new FileReader();
+          rd.onload = () => { document.getElementById(textId).value = String(rd.result || ""); showToast(`已读取 ${f.name}`); };
+          rd.readAsText(f);
+        };
+      };
+      bindFile("st-cert-file", "st-cert-pem");
+      bindFile("st-key-file", "st-key-pem");
+
+      document.getElementById("st-pub-fill").onclick = () => { document.getElementById("st-pub").value = location.origin; };
+      document.getElementById("st-pub-clr").onclick = () => { document.getElementById("st-pub").value = ""; };
+      document.getElementById("btn-pick-cert").onclick = () => showNASBrowserModal("st-cert-path", document.getElementById("st-cert-path").value.trim());
+      document.getElementById("btn-pick-key").onclick = () => showNASBrowserModal("st-key-path", document.getElementById("st-key-path").value.trim());
+
+      const reloadBtn = document.getElementById("btn-reload-cert");
+      if (reloadBtn) reloadBtn.onclick = async () => {
+        try { await api("/api/admin/site/reload-cert", { method: "POST" }); showToast("证书已重新加载"); boot(); }
+        catch (e) { document.getElementById("st-err").textContent = e.message; }
+      };
+
+      document.getElementById("st-save").onclick = async () => {
+        const errEl = document.getElementById("st-err"); errEl.textContent = "";
+        try {
+          await api("/api/admin/site", {
+            method: "POST",
+            body: JSON.stringify({
+              public_url: document.getElementById("st-pub").value.trim(),
+              disable_public_admin: document.getElementById("st-hide-pub-admin").checked,
+              trust_proxy_ip: document.getElementById("st-trust-proxy").checked,
+              tls: {
+                enabled: document.getElementById("st-tls-en").checked,
+                addr: document.getElementById("st-tls-addr").value.trim() || ":18721",
+                source: srcSel.value,
+                cert_path: document.getElementById("st-cert-path").value.trim(),
+                key_path: document.getElementById("st-key-path").value.trim(),
+                cert_pem: document.getElementById("st-cert-pem").value.trim(),
+                key_pem: document.getElementById("st-key-pem").value.trim(),
+              },
+            }),
+          });
+          showToast("HTTPS 与站点设置已生效");
+          boot();
+        } catch (e) { errEl.textContent = e.message; }
+      };
+    }
+
+    async function showNASBrowserModal(targetInputId, startPath) {
+      let curPath = startPath || "";
+      let showAll = false;
+      const isPickingCert = targetInputId === "st-cert-path";
+
+      const loadDir = async (dirPath) => {
+        const qs = new URLSearchParams();
+        if (dirPath) qs.set("path", dirPath);
+        if (showAll) qs.set("all", "1");
+        const res = await api("/api/admin/fs?" + qs.toString());
+        curPath = res.path;
+        const shortcuts = (res.shortcuts || []).map(p =>
+          `<button type="button" class="sm" data-jump="${esc(p)}">${esc(p)}</button>`
+        ).join("");
+        const rows = (res.entries || []).map(ent => {
+          const icon = ent.is_dir ? "📁" : (ent.kind === "key" ? "🔑" : "📜");
+          const tag = ent.is_dir ? "" : (ent.kind === "key" ? `<span class="badge warn">私钥</span>` : (ent.kind === "cert" ? `<span class="badge ok">证书</span>` : `<span class="badge">文件</span>`));
+          return `
+            <div class="fs-row" data-path="${esc(ent.path)}" data-dir="${ent.is_dir ? "1" : "0"}" data-kind="${esc(ent.kind || "")}">
+              <div class="row" style="gap:6px;min-width:0">
+                <span>${icon}</span>
+                <span class="mono" style="word-break:break-all">${esc(ent.name)}</span>
+              </div>
+              ${tag}
+            </div>`;
+        }).join("") || `<p class="muted" style="padding:10px 0">此目录下没有匹配的证书文件（可勾选下方「显示全部文件」查看其他后缀）。</p>`;
+
+        openModal(isPickingCert ? "选择 NAS 证书文件（.pem / .crt）" : "选择 NAS 私钥文件（.key / .pem）", `
+          <div class="row">${shortcuts}</div>
+          <div class="row">
+            ${res.parent ? `<button type="button" class="sm" id="fs-up">↑ 上级</button>` : ""}
+            <input id="fs-path-in" class="mono" style="flex:1" value="${esc(res.path)}" />
+            <button type="button" class="sm primary" id="fs-go">进入</button>
+          </div>
+          <div class="fs-list">${rows}</div>
+          <div class="between">
+            <label class="chk-row" style="font-weight:400;font-size:12px"><input type="checkbox" id="fs-all" ${showAll ? "checked" : ""} /> 显示全部文件（不限证书后缀）</label>
+            <span class="muted">共 ${(res.entries || []).length} 项</span>
+          </div>`);
+
+        modalBody.querySelectorAll("[data-jump]").forEach(b => { b.onclick = () => loadDir(b.dataset.jump).catch(e => alert(e.message)); });
+        const upBtn = document.getElementById("fs-up");
+        if (upBtn) upBtn.onclick = () => loadDir(res.parent).catch(e => alert(e.message));
+        const go = () => loadDir(document.getElementById("fs-path-in").value.trim()).catch(e => alert(e.message));
+        document.getElementById("fs-go").onclick = go;
+        document.getElementById("fs-path-in").onkeydown = (e) => { if (e.key === "Enter") go(); };
+        document.getElementById("fs-all").onchange = (e) => { showAll = e.target.checked; loadDir(curPath).catch(err => alert(err.message)); };
+
+        modalBody.querySelectorAll(".fs-row").forEach(row => {
+          row.onclick = () => {
+            if (row.dataset.dir === "1") {
+              loadDir(row.dataset.path).catch(e => alert(e.message));
+              return;
+            }
+            const target = document.getElementById(targetInputId);
+            if (target) target.value = row.dataset.path;
+            // Smart sibling auto-pair when the opposite path is still blank
+            const otherId = isPickingCert ? "st-key-path" : "st-cert-path";
+            const otherEl = document.getElementById(otherId);
+            if (otherEl && !otherEl.value.trim()) {
+              const wantKind = isPickingCert ? "key" : "cert";
+              const sibling = (res.entries || []).find(x => !x.is_dir && x.kind === wantKind && x.path !== row.dataset.path);
+              if (sibling) {
+                otherEl.value = sibling.path;
+                showToast(`已选中文件，并自动匹配同目录${wantKind === "key" ? "私钥" : "证书"}：${sibling.name}`);
+                overlay.hidden = true;
+                return;
+              }
+            }
+            showToast("已填入路径：" + row.dataset.path);
+            overlay.hidden = true;
+          };
+        });
+      };
+
+      try { await loadDir(curPath); }
+      catch { try { await loadDir(""); } catch (e) { alert(e.message); } }
+    }
+
+    async function renderAuditTab(container, st, filter = "all", query = "") {
+      const qs = new URLSearchParams({ filter, q: query, limit: "200" });
+      const data = await api("/api/admin/audit?" + qs.toString());
+      const chMap = { fnos_desktop: "飞牛桌面", lan_http: "内网 HTTP", public_https: "公网 HTTPS" };
+      const evMap = {
+        login_ok: ["登录成功", "ok"],
+        register_ok: ["受邀注册", "ok"],
+        login_fail: ["登录失败", "danger"],
+        sync_fail: ["同步拦截", "warn"],
+        password_change: ["改密/重置", "admin"],
+        user_admin: ["账号管理", "admin"],
+        site_update: ["站点/TLS", "admin"],
+      };
+      const rows = (data.logs || []).map(it => {
+        const [evLabel, evCls] = evMap[it.event] || [it.event, ""];
+        const chLabel = chMap[it.channel] || it.channel || "-";
+        return `
+          <div class="list-row">
+            <div class="stack" style="gap:3px;min-width:0;flex:1">
+              <div class="row">
+                <span class="badge ${evCls}">${esc(evLabel)}</span>
+                <span class="badge">${esc(chLabel)}</span>
+                <strong class="mono">${esc(it.ip || "-")}</strong>
+                ${it.username ? `<span class="muted">账号：<strong>${esc(it.username)}</strong></span>` : ""}
+                ${it.target ? `<span class="muted">目标：<code>${esc(it.target)}</code></span>` : ""}
+              </div>
+              <div class="muted">${new Date(it.time_ms).toLocaleString()} · ${esc(it.detail || "")}</div>
+              ${it.user_agent ? `<div class="muted mono" style="font-size:11px;opacity:.8">${esc(it.user_agent)}</div>` : ""}
+            </div>
+          </div>`;
+      }).join("") || `<p class="muted">最近 ${data.retention_days || 7} 天暂无匹配的安全日志记录。</p>`;
+
+      container.innerHTML = `
+        <div class="card stack">
+          <div class="between">
+            <div>
+              <strong>登录与安全审计日志（自动保留最近 ${data.retention_days || 7} 天）</strong>
+              <p class="muted">独立存储于 <code>tokikey-audit.json</code>，超出 7 天自动滚动清理。共 ${data.total || 0} 条 · 成功登录 ${data.login_ok_count || 0} 次 · 失败/拦截 ${data.fail_count || 0} 次 · 来源 IP ${data.unique_ips || 0} 个</p>
+            </div>
+            <div class="row">
+              <button type="button" class="sm" id="aud-refresh">刷新</button>
+              <button type="button" class="danger sm" id="aud-clear">清空日志</button>
+            </div>
+          </div>
+          <div class="row">
+            <select id="aud-filter" style="width:auto;min-width:150px">
+              <option value="all" ${filter === "all" ? "selected" : ""}>全部事件</option>
+              <option value="login" ${filter === "login" ? "selected" : ""}>登录与注册成功</option>
+              <option value="fail" ${filter === "fail" ? "selected" : ""}>失败与限流拦截</option>
+              <option value="admin" ${filter === "admin" ? "selected" : ""}>改密与站点变更</option>
+            </select>
+            <input id="aud-q" style="flex:1;min-width:180px" value="${esc(query)}" placeholder="搜索来源 IP、用户名、空间 ID 或事件描述..." />
+            <button type="button" class="primary sm" id="aud-search">筛选</button>
+          </div>
+        </div>
+        <div class="card stack">${rows}</div>`;
+
+      const reload = () => renderAuditTab(container, st, document.getElementById("aud-filter").value, document.getElementById("aud-q").value.trim());
+      document.getElementById("aud-refresh").onclick = reload;
+      document.getElementById("aud-search").onclick = reload;
+      document.getElementById("aud-filter").onchange = reload;
+      document.getElementById("aud-q").onkeydown = (e) => { if (e.key === "Enter") reload(); };
+      document.getElementById("aud-clear").onclick = async () => {
+        if (!confirm("确定清空最近 7 天的安全审计日志吗？")) return;
+        await api("/api/admin/audit", { method: "DELETE" });
+        showToast("已清空历史安全日志");
+        renderAuditTab(container, st, "all", "");
+      };
+    }
+
+    boot();
+  </script>
+</body>
+</html>

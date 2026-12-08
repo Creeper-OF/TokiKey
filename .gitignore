@@ -1,0 +1,44 @@
+# 构建产物与依赖（严禁入库）
+node_modules/
+dist/
+build/
+target/
+.gradle/
+.venv/
+*.exe
+*.dll
+*.so
+*.dylib
+*.apk
+*.aab
+*.ipa
+*.msi
+*.nsis
+*.fpk
+*.zip
+
+# 发布二进制由脚本或 CI 构建并附在 GitHub Releases，源码仓库仅保留说明
+releases/*
+!releases/README.md
+
+# 本地数据、服务端状态与密钥文件（严禁提交用户真实令牌或运行时配置）
+*.tokivault
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+tokikey-server.json
+tokikey-server.json.bak
+tokikey-audit.json
+tokikey-audit.json.bak
+change-logs.json
+data/
+.env
+.env.local
+
+# IDE / 系统临时文件
+.DS_Store
+Thumbs.db
+.idea/
+*.swp
+*.log

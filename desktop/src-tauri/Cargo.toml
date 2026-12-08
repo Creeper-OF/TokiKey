@@ -1,0 +1,29 @@
+[package]
+name = "tokikey-desktop"
+version = "1.4.0"
+edition = "2021"
+description = "时之钥 / TokiKey PC Desktop Authenticator"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+base64 = "0.22"
+dirs = "5"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp"] }
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+rqrr = "0.9"
+rxing = { version = "0.8", default-features = false, features = ["encoding_rs"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tokikey-core = { path = "../../core" }
+ureq = { version = "2", default-features = false, features = ["json", "tls"] }
+uuid = { version = "1.10", features = ["v4"] }
+window-vibrancy = "0.8"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

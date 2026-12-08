@@ -1,0 +1,17 @@
+[Unit]
+Description=TokiKey Self-Hosted 2FA Sync Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/tokikey
+ExecStart=/opt/tokikey/tokikey-server -addr 127.0.0.1:18720 -data /opt/tokikey/tokikey-server.json
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/tokikey
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,119 @@
+package cn.tokikey.android.core
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+class CoreSpecTest {
+    private fun loadVectors(): JSONObject {
+        val candidates = listOf(
+            File("../../spec/test-vectors.json"),
+            File("../spec/test-vectors.json"),
+            File("spec/test-vectors.json"),
+        )
+        val file = candidates.firstOrNull { it.exists() }
+            ?: error("Cannot locate spec/test-vectors.json from ${File(".").absolutePath}")
+        return JSONObject(file.readText())
+    }
+
+    @Test
+    fun testRfc4226HotpVectors() {
+        val v = loadVectors().getJSONObject("hotp_rfc4226")
+        val secret = v.getString("secret_base32")
+        val cases = v.getJSONArray("cases")
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            val got = OtpEngine.generateHotp(secret, c.getLong("counter"), HashAlgorithm.SHA1, 6)
+            assertEquals("HOTP counter=${c.getLong("counter")}", c.getString("expected"), got)
+        }
+    }
+
+    @Test
+    fun testRfc6238TotpVectors() {
+        val suites = loadVectors().getJSONArray("totp_rfc6238")
+        for (s in 0 until suites.length()) {
+            val suite = suites.getJSONObject(s)
+            val secret = suite.getString("secret_base32")
+            val algo = HashAlgorithm.fromWire(suite.getString("algorithm"))
+            val digits = suite.getInt("digits")
+            val period = suite.getLong("period")
+            val cases = suite.getJSONArray("cases")
+            for (i in 0 until cases.length()) {
+                val c = cases.getJSONObject(i)
+                val got = OtpEngine.generateTotp(secret, c.getLong("timestamp_sec"), period, algo, digits)
+                assertEquals("${suite.getString("name")} ts=${c.getLong("timestamp_sec")}", c.getString("expected"), got)
+            }
+        }
+    }
+
+    @Test
+    fun testSteamGuardVectors() {
+        val s = loadVectors().getJSONObject("steam_guard")
+        val secret = s.getString("secret_base32")
+        val cases = s.getJSONArray("cases")
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            val got = OtpEngine.generateSteam(secret, c.getLong("timestamp_sec"))
+            assertEquals("Steam ts=${c.getLong("timestamp_sec")}", c.getString("expected"), got)
+        }
+    }
+
+    @Test
+    fun testOtpAuthUriAndGoogleMigrationRoundtrip() {
+        val uris = loadVectors().getJSONArray("otpauth_uris")
+        for (i in 0 until uris.length()) {
+            val c = uris.getJSONObject(i)
+            val exp = c.getJSONObject("expected")
+            val item = UriCodec.parseOtpAuthUri(c.getString("uri"), 1700000000000L)
+            assertEquals(exp.getString("issuer"), item.issuer)
+            assertEquals(exp.getString("account"), item.account)
+            assertEquals(exp.getString("secret"), item.secret)
+            assertEquals(exp.getInt("digits"), item.digits)
+            val reparsed = UriCodec.parseOtpAuthUri(UriCodec.formatOtpAuthUri(item), 1700000000000L)
+            assertEquals(item.secret, reparsed.secret)
+            assertEquals(item.tokenType, reparsed.tokenType)
+        }
+
+        val a = TokenItem(issuer = "GitHub", account = "toki", secret = "JBSWY3DPEHPK3PXP")
+        val b = TokenItem(issuer = "Corp", account = "ops", secret = "GEZDGNBVGY3TQOJQ", tokenType = TokenType.HOTP, algorithm = HashAlgorithm.SHA256, digits = 8, counter = 7)
+        val exported = UriCodec.exportGoogleMigrationUris(listOf(a, b), 10)
+        assertEquals(1, exported.size)
+        val decoded = UriCodec.parseGoogleMigrationUri(exported[0])
+        assertEquals(2, decoded.size)
+        assertEquals("GitHub", decoded[0].issuer)
+        assertEquals(TokenType.HOTP, decoded[1].tokenType)
+        assertEquals(7L, decoded[1].counter)
+    }
+
+    @Test
+    fun testOptionalEncryptionVaultSyncAndMerge() {
+        val item = TokenItem(id = "u-1", issuer = "Bilibili", account = "kanade", secret = "JBSWY3DPEHPK3PXP", updatedAtMs = 1000L)
+
+        // Plaintext vault
+        val pv = VaultCrypto.makePlaintextVault(listOf(item), 1000L)
+        val reparsedPlain = VaultFile.fromJsonString(pv.toJsonString())
+        assertEquals(item.secret, VaultCrypto.openVault(reparsedPlain, null).first().secret)
+
+        // Encrypted vault (Argon2id + AES-256-GCM)
+        val ev = VaultCrypto.makeEncryptedVault(listOf(item), "tokikey-pass", 1000L)
+        val reparsedEnc = VaultFile.fromJsonString(ev.toJsonString())
+        assertTrue(runCatching { VaultCrypto.openVault(reparsedEnc, "wrong") }.isFailure)
+        assertEquals(item.secret, VaultCrypto.openVault(reparsedEnc, "tokikey-pass").first().secret)
+
+        // Sync envelopes both e2ee & plain
+        val kdf = VaultCrypto.defaultKdfParams()
+        val key = VaultCrypto.deriveKey("sync-pass", kdf)
+        val envE2ee = VaultCrypto.sealSyncItemE2ee(item, kdf, key)
+        assertEquals(item.secret, VaultCrypto.openSyncItem(envE2ee, "sync-pass").secret)
+        val envPlain = VaultCrypto.sealSyncItemPlain(item)
+        assertEquals(item.secret, VaultCrypto.openSyncItem(envPlain, null).secret)
+
+        // LWW Merge & Tombstone
+        val older = item.copy(issuer = "Old", updatedAtMs = 900L)
+        val deleted = item.copy(deleted = true, updatedAtMs = 2000L)
+        val merged = MergeEngine.mergeItems(listOf(older), listOf(deleted))
+        assertTrue(merged.first().deleted)
+    }
+}

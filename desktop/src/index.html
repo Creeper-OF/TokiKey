@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh-CN" data-color="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>时之钥</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Blink-style layered glass + optional custom wallpaper -->
+  <div id="window-tint" class="window-tint" aria-hidden="true"></div>
+  <div id="wallpaper-layer" class="wallpaper-layer" aria-hidden="true"></div>
+
+  <div id="app" class="app-shell">
+    <!-- Frameless Win11 Blink-style Titlebar -->
+    <header class="titlebar" data-tauri-drag-region>
+      <div class="brand-cluster" data-tauri-drag-region>
+        <span class="brand-logo-wrap">
+          <img src="./assets/logo.png" alt="时之钥" class="brand-logo" draggable="false" />
+        </span>
+        <span class="brand-name">时之钥</span>
+      </div>
+
+      <div class="titlebar-tools">
+        <div class="search-box">
+          <span class="tool-ico" id="ico-search"></span>
+          <input id="search-input" type="search" placeholder="搜索令牌…" autocomplete="off" />
+        </div>
+
+        <div class="seg-mini" role="group" aria-label="列数">
+          <button type="button" class="seg-mini-btn" data-cols="1" title="单列">1</button>
+          <button type="button" class="seg-mini-btn" data-cols="2" title="双列">2</button>
+          <button type="button" class="seg-mini-btn" data-cols="3" title="三列">3</button>
+        </div>
+
+        <button id="btn-display-mode" type="button" class="tb-btn" title="切换显示模式（仅头像+令牌 / 头像+昵称+令牌）">含昵称</button>
+        <button id="btn-add" type="button" class="tb-btn accent-btn" title="添加令牌 / 添加服务器">+</button>
+        <button id="btn-sync-quick" type="button" class="tb-btn" title="自建同步" hidden></button>
+        <button id="btn-lock" type="button" class="tb-btn" title="锁定保险库" hidden></button>
+        <button id="btn-drawer" type="button" class="tb-btn" title="外观与壁纸"></button>
+      </div>
+
+      <div class="caption-controls">
+        <button id="cap-min" type="button" class="cap-btn" aria-label="最小化"></button>
+        <button id="cap-max" type="button" class="cap-btn" aria-label="最大化"></button>
+        <button id="cap-close" type="button" class="cap-btn close" aria-label="关闭"></button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <!-- Blink-style quiet sidebar -->
+      <aside class="sidebar">
+        <nav class="nav-list" aria-label="视图筛选">
+          <button class="nav-item active" data-filter="all">
+            <span>全部令牌</span>
+            <span class="nav-count" id="count-all">0</span>
+          </button>
+          <button class="nav-item" data-filter="pinned">
+            <span>星标置顶</span>
+            <span class="nav-count" id="count-pinned">0</span>
+          </button>
+          <button class="nav-item" data-filter="trash">
+            <span>最近删除</span>
+            <span class="nav-count" id="count-trash">0</span>
+          </button>
+        </nav>
+
+        <div class="nav-sep"></div>
+        <div class="nav-label">分组</div>
+        <nav id="group-list" class="nav-list" aria-label="分组"></nav>
+
+        <div class="sidebar-bottom">
+          <button id="btn-open-io" type="button" class="side-link">导入与导出</button>
+          <button id="btn-open-sync" type="button" class="side-link">自建同步</button>
+          <button id="btn-open-security" type="button" class="side-link">安全与偏好</button>
+          <div class="mode-caption" id="vault-mode-line">免密模式 · 纯离线</div>
+        </div>
+      </aside>
+
+      <!-- Main Token Stage -->
+      <main class="main-stage">
+        <div id="token-grid" class="token-grid cols-2"></div>
+
+        <section id="empty-state" class="empty-state" hidden>
+          <img src="./assets/logo.png" alt="时之钥" class="empty-logo" />
+          <p class="empty-title">还没有添加令牌</p>
+          <p class="empty-desc">点击右上角 <strong>+</strong> 添加，或直接 <strong>Ctrl+V</strong> 粘贴令牌 / 服务端配对二维码</p>
+          <button id="btn-empty-add" type="button" class="primary-btn">添加令牌 / 添加服务器</button>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Blink-style Slide-out Appearance Workbench Drawer -->
+  <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
+  <aside id="appearance-drawer" class="drawer" hidden aria-label="外观工作台">
+    <div class="drawer-head">
+      <span>外观与材质</span>
+      <button id="drawer-close" type="button" class="tb-btn" aria-label="关闭">✕</button>
+    </div>
+    <div id="drawer-body" class="drawer-body"></div>
+  </aside>
+
+  <!-- Right-click Fluent Context Menu -->
+  <div id="ctx-menu" class="ctx-menu" role="menu" hidden></div>
+
+  <!-- Unlock Gate (only shown when local encryption enabled) -->
+  <div id="unlock-overlay" class="overlay" hidden>
+    <div class="modal unlock-modal">
+      <img src="./assets/logo.png" alt="时之钥" class="unlock-logo" />
+      <h2>解锁时之钥</h2>
+      <p class="muted">本地数据已启用 Argon2id + AES-256-GCM 加密</p>
+      <form id="unlock-form" class="form-stack">
+        <input id="unlock-pass" type="password" placeholder="输入主密码…" autocomplete="current-password" required />
+        <div id="unlock-error" class="error-text" hidden></div>
+        <button type="submit" class="primary-btn full-width">解锁</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Generic Modal Host -->
+  <div id="modal-overlay" class="overlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <h2 id="modal-title">设置</h2>
+        <button id="modal-close" type="button" class="tb-btn" aria-label="关闭">✕</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

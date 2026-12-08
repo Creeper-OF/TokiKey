@@ -1,0 +1,14 @@
+services:
+  tokikey-server:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    container_name: tokikey-server
+    restart: unless-stopped
+    ports:
+      - "18720:18720"
+    environment:
+      - TOKIKEY_ADDR=:18720
+      - TOKIKEY_DATA=/data/tokikey-server.json
+    volumes:
+      - ./data:/data
