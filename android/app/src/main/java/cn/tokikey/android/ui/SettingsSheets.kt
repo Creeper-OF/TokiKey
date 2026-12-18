@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import cn.tokikey.android.BuildConfig
 import cn.tokikey.android.core.AppUpdateInfo
 import cn.tokikey.android.core.SyncConfig
+import cn.tokikey.android.core.UpdateChannel
 import cn.tokikey.android.core.UpdateChecker
 import cn.tokikey.android.data.AndroidSettings
 import cn.tokikey.android.data.ChangeLogEntry
@@ -529,8 +530,10 @@ fun ChangeLogsDialog(
 @Composable
 fun AppUpdateDialog(
     checking: Boolean,
+    selectedChannel: UpdateChannel,
     info: AppUpdateInfo?,
     errorMessage: String?,
+    onSelectChannel: (UpdateChannel) -> Unit,
     onRetry: () -> Unit,
     onOpenUrl: (String) -> Unit,
     onDismiss: () -> Unit,
@@ -555,6 +558,25 @@ fun AppUpdateDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text("当前版本：v${BuildConfig.VERSION_NAME}", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                if (BuildConfig.ALLOW_NETWORK) {
+                    Text("更新方式（国内网络推荐切换镜像站）", fontSize = 11.5.sp, color = Color.Gray)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        UpdateChannel.entries.forEach { ch ->
+                            FilterChip(
+                                selected = selectedChannel == ch,
+                                onClick = { onSelectChannel(ch) },
+                                label = { Text(ch.shortLabel, fontSize = 11.5.sp) },
+                            )
+                        }
+                    }
+                    Text(
+                        if (selectedChannel.isMirror) "当前线路：${selectedChannel.label}"
+                        else "当前线路：直连 GitHub (${UpdateChecker.REPO_SLUG})",
+                        fontSize = 11.sp,
+                        color = Color.Gray,
+                    )
+                    HorizontalDivider()
+                }
                 when {
                     !BuildConfig.ALLOW_NETWORK -> {
                         Text(
@@ -564,11 +586,11 @@ fun AppUpdateDialog(
                         )
                     }
                     checking -> {
-                        Text("正在从 GitHub (${UpdateChecker.REPO_SLUG}) 获取最新发布版本…", fontSize = 12.5.sp, color = Color.Gray)
+                        Text("正在通过「${selectedChannel.label}」获取最新发布版本…", fontSize = 12.5.sp, color = Color.Gray)
                     }
                     errorMessage != null -> {
                         Text("检查失败：$errorMessage", fontSize = 12.5.sp, color = Color(0xFFE84545))
-                        Text("你也可以直接点击下方按钮用浏览器打开 GitHub Releases 查看。", fontSize = 12.sp, color = Color.Gray)
+                        Text("若直连超时，可点击上方切换「镜像站 1」或「镜像站 2」重试。", fontSize = 12.sp, color = Color.Gray)
                     }
                     info != null && info.hasUpdate -> {
                         Text("最新正式版：v${info.latestVersion}", fontSize = 13.sp, color = Color(0xFF2FA866), fontWeight = FontWeight.SemiBold)
@@ -578,7 +600,7 @@ fun AppUpdateDialog(
                         }
                     }
                     info != null -> {
-                        Text("当前已是 GitHub 最新正式版（v${info.latestVersion}），无需更新。", fontSize = 12.5.sp, color = Color(0xFF2FA866))
+                        Text("当前已是最新正式版（v${info.latestVersion}），无需更新。", fontSize = 12.5.sp, color = Color(0xFF2FA866))
                     }
                 }
             }
@@ -589,7 +611,9 @@ fun AppUpdateDialog(
                     Button(onClick = { onOpenUrl(UpdateChecker.RELEASES_PAGE_URL) }) { Text("打开 GitHub") }
                 }
                 info?.hasUpdate == true -> {
-                    Button(onClick = { onOpenUrl(info.downloadUrl) }) { Text("前往下载") }
+                    Button(onClick = { onOpenUrl(info.downloadUrl) }) {
+                        Text(if (selectedChannel.isMirror) "镜像下载 APK" else "前往下载")
+                    }
                 }
                 errorMessage != null -> {
                     Button(onClick = onRetry) { Text("重试") }

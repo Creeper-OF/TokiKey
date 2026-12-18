@@ -55,6 +55,7 @@ data class AndroidSettings(
     val flagSecure: Boolean = true,
     val biometricLock: Boolean = false,
     val showNextCode: Boolean = true,
+    val updateChannel: String = "direct", // "direct" | "mirror1" | "mirror2"
     val sync: SyncConfig = SyncConfig(),
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
@@ -68,6 +69,7 @@ data class AndroidSettings(
         put("flag_secure", flagSecure)
         put("biometric_lock", biometricLock)
         put("show_next_code", showNextCode)
+        put("update_channel", updateChannel)
         put("sync", JSONObject().apply {
             put("server_url", sync.serverUrl)
             put("space_id", sync.spaceId)
@@ -100,6 +102,7 @@ data class AndroidSettings(
                 flagSecure = o.optBoolean("flag_secure", true),
                 biometricLock = o.optBoolean("biometric_lock", false),
                 showNextCode = o.optBoolean("show_next_code", true),
+                updateChannel = o.optString("update_channel", "direct"),
                 sync = if (s != null) SyncConfig(
                     serverUrl = s.optString("server_url", ""),
                     spaceId = s.optString("space_id", "personal"),

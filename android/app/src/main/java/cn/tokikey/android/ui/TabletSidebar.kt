@@ -7,19 +7,23 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -43,6 +47,7 @@ fun TabletSidebar(
     groups: List<String>,
     filterTag: String,
     hasUpdateBadge: Boolean,
+    updateChannelTag: String = "",
     onSelectFilter: (String) -> Unit,
     onOpenQrGallery: () -> Unit,
     onOpenAppearance: () -> Unit,
@@ -62,51 +67,148 @@ fun TabletSidebar(
             .border(1.dp, palette.cardBorder, RoundedCornerShape(16.dp))
             .padding(12.dp),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-        ) {
-            Image(painterResource(R.drawable.tokikey_logo), contentDescription = "时之钥", modifier = Modifier.size(30.dp))
-            Spacer(Modifier.width(10.dp))
-            Column {
-                Text("时之钥", color = palette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                    "v${BuildConfig.VERSION_NAME}" + if (!BuildConfig.ALLOW_NETWORK) " · 纯离线" else "",
-                    color = palette.textSecondary,
-                    fontSize = 11.sp,
-                )
-            }
-        }
+        SidebarPanelContent(
+            palette = palette,
+            totalCount = totalCount,
+            pinnedCount = pinnedCount,
+            trashCount = trashCount,
+            groups = groups,
+            filterTag = filterTag,
+            hasUpdateBadge = hasUpdateBadge,
+            updateChannelTag = updateChannelTag,
+            onSelectFilter = onSelectFilter,
+            onOpenQrGallery = onOpenQrGallery,
+            onOpenAppearance = onOpenAppearance,
+            onOpenIo = onOpenIo,
+            onOpenPrivacy = onOpenPrivacy,
+            onOpenSync = onOpenSync,
+            onOpenTrash = onOpenTrash,
+            onCheckUpdate = onCheckUpdate,
+        )
+    }
+}
 
-        Spacer(Modifier.height(10.dp))
-
+@Composable
+fun AppDrawerSheet(
+    palette: BlinkPalette,
+    totalCount: Int,
+    pinnedCount: Int,
+    trashCount: Int,
+    groups: List<String>,
+    filterTag: String,
+    hasUpdateBadge: Boolean,
+    updateChannelTag: String = "",
+    onSelectFilter: (String) -> Unit,
+    onOpenQrGallery: () -> Unit,
+    onOpenAppearance: () -> Unit,
+    onOpenIo: () -> Unit,
+    onOpenPrivacy: () -> Unit,
+    onOpenSync: () -> Unit,
+    onOpenTrash: () -> Unit,
+    onCheckUpdate: () -> Unit,
+) {
+    ModalDrawerSheet(
+        drawerContainerColor = palette.bg,
+        drawerContentColor = palette.textPrimary,
+        modifier = Modifier.width(276.dp),
+    ) {
         Column(
-            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier
+                .fillMaxHeight()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
         ) {
-            SidebarNavItem("全部令牌", "$totalCount", filterTag == "all", palette) { onSelectFilter("all") }
-            SidebarNavItem("星标置顶", "$pinnedCount", filterTag == "pinned", palette) { onSelectFilter("pinned") }
+            SidebarPanelContent(
+                palette = palette,
+                totalCount = totalCount,
+                pinnedCount = pinnedCount,
+                trashCount = trashCount,
+                groups = groups,
+                filterTag = filterTag,
+                hasUpdateBadge = hasUpdateBadge,
+                updateChannelTag = updateChannelTag,
+                onSelectFilter = onSelectFilter,
+                onOpenQrGallery = onOpenQrGallery,
+                onOpenAppearance = onOpenAppearance,
+                onOpenIo = onOpenIo,
+                onOpenPrivacy = onOpenPrivacy,
+                onOpenSync = onOpenSync,
+                onOpenTrash = onOpenTrash,
+                onCheckUpdate = onCheckUpdate,
+            )
+        }
+    }
+}
 
-            if (groups.isNotEmpty()) {
-                Spacer(Modifier.height(6.dp))
-                Text("分组", color = palette.textSecondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp))
-                for (g in groups) {
-                    SidebarNavItem(g, null, filterTag == "group:$g", palette) { onSelectFilter("group:$g") }
-                }
+@Composable
+private fun ColumnScope.SidebarPanelContent(
+    palette: BlinkPalette,
+    totalCount: Int,
+    pinnedCount: Int,
+    trashCount: Int,
+    groups: List<String>,
+    filterTag: String,
+    hasUpdateBadge: Boolean,
+    updateChannelTag: String,
+    onSelectFilter: (String) -> Unit,
+    onOpenQrGallery: () -> Unit,
+    onOpenAppearance: () -> Unit,
+    onOpenIo: () -> Unit,
+    onOpenPrivacy: () -> Unit,
+    onOpenSync: () -> Unit,
+    onOpenTrash: () -> Unit,
+    onCheckUpdate: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+    ) {
+        Image(painterResource(R.drawable.tokikey_logo), contentDescription = "时之钥", modifier = Modifier.size(32.dp))
+        Spacer(Modifier.width(10.dp))
+        Column {
+            Text("时之钥", color = palette.textPrimary, fontSize = 16.5.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                "v${BuildConfig.VERSION_NAME}" + if (!BuildConfig.ALLOW_NETWORK) " · 纯离线" else "",
+                color = palette.textSecondary,
+                fontSize = 11.sp,
+            )
+        }
+    }
+
+    Spacer(Modifier.height(10.dp))
+
+    Column(
+        modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        SidebarNavItem("全部令牌", "$totalCount", filterTag == "all", palette) { onSelectFilter("all") }
+        SidebarNavItem("星标置顶", "$pinnedCount", filterTag == "pinned", palette) { onSelectFilter("pinned") }
+
+        if (groups.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Text("分组", color = palette.textSecondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp))
+            for (g in groups) {
+                SidebarNavItem(g, null, filterTag == "group:$g", palette) { onSelectFilter("group:$g") }
             }
         }
+    }
 
-        HorizontalDivider(color = palette.cardBorder, modifier = Modifier.padding(vertical = 8.dp))
+    HorizontalDivider(color = palette.cardBorder, modifier = Modifier.padding(vertical = 8.dp))
 
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            SidebarActionItem("从相册识码添加", palette, onClick = onOpenQrGallery)
-            SidebarActionItem("最近删除 ($trashCount)", palette, onClick = onOpenTrash)
-            SidebarActionItem("外观与背景壁纸", palette, onClick = onOpenAppearance)
-            SidebarActionItem("导入与自由导出", palette, onClick = onOpenIo)
-            SidebarActionItem("隐私与安全开关", palette, onClick = onOpenPrivacy)
-            SidebarActionItem("自建同步服务端", palette, onClick = onOpenSync)
-            SidebarActionItem("检查更新", palette, badge = hasUpdateBadge, onClick = onCheckUpdate)
-        }
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        SidebarActionItem("从相册识码添加", palette, onClick = onOpenQrGallery)
+        SidebarActionItem("最近删除 ($trashCount)", palette, onClick = onOpenTrash)
+        SidebarActionItem("外观与背景壁纸", palette, onClick = onOpenAppearance)
+        SidebarActionItem("导入与自由导出", palette, onClick = onOpenIo)
+        SidebarActionItem("隐私与安全开关", palette, onClick = onOpenPrivacy)
+        SidebarActionItem("自建同步服务端", palette, onClick = onOpenSync)
+        SidebarActionItem(
+            label = if (updateChannelTag.isNotBlank() && BuildConfig.ALLOW_NETWORK) "检查更新（$updateChannelTag）" else "检查更新",
+            palette = palette,
+            badge = hasUpdateBadge,
+            onClick = onCheckUpdate,
+        )
     }
 }
 

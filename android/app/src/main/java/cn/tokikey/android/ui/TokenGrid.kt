@@ -2,7 +2,6 @@ package cn.tokikey.android.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -29,15 +28,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,13 +43,6 @@ import cn.tokikey.android.core.CodeSnapshot
 import cn.tokikey.android.core.OtpEngine
 import cn.tokikey.android.core.TokenItem
 import cn.tokikey.android.core.TokenType
-import cn.tokikey.android.data.QrHelper
-import kotlin.math.abs
-
-private val FALLBACK_COLORS = listOf(
-    Color(0xFF4A7BD9), Color(0xFF7C62D6), Color(0xFF2C9B84), Color(0xFFC97D32),
-    Color(0xFFC75A7E), Color(0xFF4886A8), Color(0xFF6C7A96), Color(0xFF558B5B),
-)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -92,11 +81,6 @@ fun TokenGrid(
                     else -> palette.cardBorder
                 }
                 val codeColor = if (expiring) palette.danger else palette.textPrimary
-                val avatarImage = remember(item.icon) { QrHelper.decodeDataUrlBitmap(item.icon)?.asImageBitmap() }
-                val fallbackLabel = item.issuer.ifBlank { item.account.ifBlank { "T" } }
-                val fallbackBg = remember(fallbackLabel) {
-                    FALLBACK_COLORS[abs(fallbackLabel.hashCode()) % FALLBACK_COLORS.size]
-                }
 
                 Row(
                     modifier = Modifier
@@ -114,35 +98,22 @@ fun TokenGrid(
                         ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // Avatar
+                    // Avatar (custom upload > auto-matched brand emblem > fallback monogram)
                     val avatarSize = when {
                         isCompactCard -> 32.dp
                         isMediumCard -> 38.dp
                         else -> 42.dp
                     }
-                    Box(
-                        modifier = Modifier
-                            .size(avatarSize)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(fallbackBg),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (avatarImage != null) {
-                            Image(
-                                bitmap = avatarImage,
-                                contentDescription = null,
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Crop,
-                            )
-                        } else {
-                            Text(
-                                fallbackLabel.take(2).uppercase(),
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = if (isCompactCard) 11.sp else 14.sp,
-                            )
-                        }
-                    }
+                    TokenAvatar(
+                        issuer = item.issuer,
+                        account = item.account,
+                        group = item.group,
+                        tokenType = item.tokenType,
+                        customIconDataUrl = item.icon,
+                        size = avatarSize,
+                        cornerRadius = 10.dp,
+                        fallbackFontSize = if (isCompactCard) 11.sp else 14.sp,
+                    )
 
                     Spacer(Modifier.width(if (isCompactCard) 7.dp else 11.dp))
 

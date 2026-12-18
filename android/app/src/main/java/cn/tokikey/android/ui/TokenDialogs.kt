@@ -35,15 +35,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cn.tokikey.android.core.BrandIconResolver
 import cn.tokikey.android.core.HashAlgorithm
 import cn.tokikey.android.core.OtpEngine
 import cn.tokikey.android.core.TokenItem
 import cn.tokikey.android.core.TokenType
-import cn.tokikey.android.data.QrHelper
 
 @Composable
 fun TokenEditDialog(
@@ -71,7 +70,10 @@ fun TokenEditDialog(
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     val effectiveIcon = pendingAvatarDataUrl ?: existing?.icon ?: ""
-    val avatarBmp = remember(effectiveIcon) { QrHelper.decodeDataUrlBitmap(effectiveIcon) }
+    val hasCustomIcon = BrandIconResolver.hasCustomAvatar(effectiveIcon)
+    val matchedBrand = remember(issuer, account, group, type, hasCustomIcon) {
+        if (hasCustomIcon) null else BrandIconResolver.resolve(issuer, account, group, type)
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -97,31 +99,37 @@ fun TokenEditDialog(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 } else {
-                    // Custom Avatar Row
+                    // Custom Avatar Row (auto-matches brand icon unless user uploads custom avatar)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(
+                        TokenAvatar(
+                            issuer = issuer.ifBlank { "头" },
+                            account = account,
+                            group = group,
+                            tokenType = type,
+                            customIconDataUrl = effectiveIcon,
+                            size = 52.dp,
+                            cornerRadius = 12.dp,
+                            fallbackFontSize = 16.sp,
                             modifier = Modifier
-                                .size(52.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0x334A9EFF))
                                 .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(12.dp))
                                 .clickable(onClick = onPickAvatar),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (avatarBmp != null) {
-                                Image(avatarBmp.asImageBitmap(), contentDescription = null, modifier = Modifier.size(52.dp), contentScale = ContentScale.Crop)
-                            } else {
-                                Text((issuer.ifBlank { "头" }).take(2).uppercase(), fontWeight = FontWeight.Bold)
-                            }
-                        }
+                        )
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(onClick = onPickAvatar) { Text("上传头像", fontSize = 12.sp) }
-                                if (effectiveIcon.isNotEmpty()) {
-                                    TextButton(onClick = onClearPendingAvatar) { Text("清除", fontSize = 12.sp) }
+                                if (hasCustomIcon) {
+                                    TextButton(onClick = onClearPendingAvatar) { Text("恢复自动", fontSize = 12.sp) }
                                 }
                             }
-                            Text("自定义头像可随备份和同步保存", fontSize = 11.sp, color = Color.Gray)
+                            Text(
+                                when {
+                                    hasCustomIcon -> "已使用自定义头像（随备份和同步保存）"
+                                    matchedBrand != null -> "已自动匹配「${matchedBrand.displayName}」图标 · 可上传自定义"
+                                    else -> "未上传时按服务名/账号自动匹配内置品牌图标"
+                                },
+                                fontSize = 11.sp,
+                                color = Color.Gray,
+                            )
                         }
                     }
 

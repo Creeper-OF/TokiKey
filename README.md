@@ -30,8 +30,8 @@
 | 平台 | 技术栈 | 当前状态 | 发布包 |
 | :--- | :--- | :--- | :--- |
 | **Windows 桌面端** | Rust (`tokikey-core`) + Tauri v2（含开机自启 & GitHub 自动检查更新） | `v1.5.0` 已发布 | `tokikey-desktop-windows-x64-v1.5.0.zip` |
-| **Android 完整版** | Kotlin + Jetpack Compose（手机/平板自适应 + GitHub 自动检查更新） | `v1.5.0` 已发布 | `tokikey-android-full-v1.5.0.apk` |
-| **Android 纯离线版** | Kotlin + Jetpack Compose（手机/平板自适应，无 `INTERNET` 权限） | `v1.5.0` 已发布 | `tokikey-android-offline-v1.5.0.apk` |
+| **Android 完整版** | Kotlin + Jetpack Compose（手机/平板自适应 + 品牌头像自动匹配 + 镜像站检查更新） | `v1.5.1` 已发布 | `tokikey-android-full-v1.5.1.apk` |
+| **Android 纯离线版** | Kotlin + Jetpack Compose（手机/平板自适应 + 品牌头像自动匹配，无 `INTERNET` 权限） | `v1.5.1` 已发布 | `tokikey-android-offline-v1.5.1.apk` |
 | **自建同步服务端** | Go 静态单文件（x86_64 / ARM64 / Windows，含 Web 端检查更新） | `v1.5.0` 已发布 | `tokikey-server-*` / Docker |
 | **飞牛 fnOS NAS 包** | fnOS `.fpk`（x86 / ARM，支持桌面内嵌窗口） | `v1.5.0` 已发布 | `tokikey-fnos-1.5.0-{x86,arm}.fpk` |
 | **iOS 原生端** | SwiftUI（对齐 `spec/vault-sync-spec-v1.md`） | 规划中 | 见 [`ios/README.md`](./ios/README.md) |
@@ -47,7 +47,7 @@
 4. 如需便携数据模式，在 `tokikey-desktop.exe` 同目录新建空文件 `portable.flag`。
 
 ### 2. Android 客户端（手机 & 平板自适应）
-- **完整版**（`cn.tokikey.android`）：适配手机与 Android 平板（大屏自动切换左侧导航栏 + 常驻搜索栏 + 最高 5 列布局与高清壁纸内存安全降采样），支持相机扫码、相册识码、一键扫码配对、独立「隐私与安全开关」菜单、启动自动检查 GitHub 更新及手动「检查更新」按钮；不填写服务端地址时同步零流量。
+- **完整版**（`cn.tokikey.android`）：适配手机与 Android 平板（手机点击左上角「时之钥」图标即可滑出左侧边栏，大屏自动常驻左侧玻璃导航栏 + 常驻搜索栏 + 最高 5 列布局与高清壁纸内存安全降采样）；内置 70+ 常见服务离线矢量品牌头像，按服务名/账号自动匹配（用户上传自定义头像始终优先）；支持相机扫码、相册识码、一键扫码配对、独立「隐私与安全开关」菜单、启动自动检查更新及直连 / 镜像站双节点切换；不填写服务端地址时同步零流量。
 - **纯离线版**（`cn.tokikey.android.offline`）：构建时移除 `INTERNET` 权限，系统级零联网，可与完整版同机共存。
 
 ### 3. 自建同步服务端

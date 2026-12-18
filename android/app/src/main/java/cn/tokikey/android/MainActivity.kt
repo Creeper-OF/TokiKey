@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -48,12 +49,14 @@ import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -61,6 +64,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -90,6 +94,7 @@ import cn.tokikey.android.core.OtpEngine
 import cn.tokikey.android.core.SyncClient
 import cn.tokikey.android.core.SyncConfig
 import cn.tokikey.android.core.TokenItem
+import cn.tokikey.android.core.UpdateChannel
 import cn.tokikey.android.core.UpdateChecker
 import cn.tokikey.android.core.UriCodec
 import cn.tokikey.android.core.VaultCrypto
@@ -97,6 +102,7 @@ import cn.tokikey.android.core.VaultFile
 import cn.tokikey.android.data.ImageHelper
 import cn.tokikey.android.data.QrHelper
 import cn.tokikey.android.data.VaultRepository
+import cn.tokikey.android.ui.AppDrawerSheet
 import cn.tokikey.android.ui.AppUpdateDialog
 import cn.tokikey.android.ui.AppearanceDialog
 import cn.tokikey.android.ui.ChangeLogsDialog
@@ -233,6 +239,8 @@ private fun TokiKeyApp(
     var updateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
     var updateError by remember { mutableStateOf<String?>(null) }
     var appUpdateAutoChecked by remember { mutableStateOf(false) }
+    var updateCheckJob by remember { mutableStateOf<Job?>(null) }
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
 
     fun openExternalUrl(url: String) {
         runCatching {
@@ -243,18 +251,19 @@ private fun TokiKeyApp(
         }.onFailure { toast("无法打开浏览器：${it.message}") }
     }
 
-    fun runGitHubUpdateCheck(manual: Boolean) {
+    fun runGitHubUpdateCheck(manual: Boolean, channelOverride: UpdateChannel? = null) {
         if (!BuildConfig.ALLOW_NETWORK) {
             if (manual) showUpdateDialog = true
             return
         }
-        if (checkingUpdate) return
+        val ch = channelOverride ?: UpdateChannel.fromId(repo.settings.updateChannel)
+        updateCheckJob?.cancel()
         checkingUpdate = true
         updateError = null
         if (manual) showUpdateDialog = true
-        scope.launch {
+        updateCheckJob = scope.launch {
             val res = withContext(Dispatchers.IO) {
-                runCatching { UpdateChecker.checkLatestFromGitHub(BuildConfig.VERSION_NAME, "tokikey-android-full") }
+                runCatching { UpdateChecker.checkLatestFromGitHub(BuildConfig.VERSION_NAME, "tokikey-android-full", ch) }
             }
             checkingUpdate = false
             res.onSuccess { info ->
@@ -264,7 +273,7 @@ private fun TokiKeyApp(
                 }
             }.onFailure { err ->
                 if (manual) {
-                    updateError = err.message ?: "无法连接 GitHub"
+                    updateError = err.message ?: "无法连接更新源"
                 }
             }
         }
@@ -575,6 +584,38 @@ private fun TokiKeyApp(
                     filtered.map { it to runCatching { OtpEngine.computeSnapshot(it, nowSec) }.getOrElse { _ -> cn.tokikey.android.core.CodeSnapshot(it.id, "------", null, 0, it.period) } }
                 }
 
+                val curUpdateCh = UpdateChannel.fromId(settings.updateChannel)
+                fun closeDrawerAnd(action: () -> Unit) {
+                    scope.launch { drawerState.close() }
+                    action()
+                }
+
+                ModalNavigationDrawer(
+                    drawerState = drawerState,
+                    gesturesEnabled = !isExpandedTablet && !showScanner,
+                    drawerContent = {
+                        if (!isExpandedTablet) {
+                            AppDrawerSheet(
+                                palette = palette,
+                                totalCount = activeItems.size,
+                                pinnedCount = activeItems.count { it.pinned },
+                                trashCount = items.count { it.deleted },
+                                groups = groups,
+                                filterTag = filterTag,
+                                hasUpdateBadge = updateInfo?.hasUpdate == true,
+                                updateChannelTag = curUpdateCh.shortLabel,
+                                onSelectFilter = { closeDrawerAnd { filterTag = it } },
+                                onOpenQrGallery = { closeDrawerAnd { qrImagePicker.launch("image/*") } },
+                                onOpenAppearance = { closeDrawerAnd { showAppearance = true } },
+                                onOpenIo = { closeDrawerAnd { showIo = true } },
+                                onOpenPrivacy = { closeDrawerAnd { showPrivacyPrefs = true } },
+                                onOpenSync = { closeDrawerAnd { pairOverride = null; showCloudSync = true } },
+                                onOpenTrash = { closeDrawerAnd { showTrash = true } },
+                                onCheckUpdate = { closeDrawerAnd { runGitHubUpdateCheck(manual = true) } },
+                            )
+                        }
+                    },
+                ) {
                 Scaffold(
                     containerColor = Color.Transparent,
                     snackbarHost = { SnackbarHost(snackbar) },
@@ -609,6 +650,7 @@ private fun TokiKeyApp(
                                 groups = groups,
                                 filterTag = filterTag,
                                 hasUpdateBadge = updateInfo?.hasUpdate == true,
+                                updateChannelTag = curUpdateCh.shortLabel,
                                 onSelectFilter = { filterTag = it },
                                 onOpenQrGallery = { qrImagePicker.launch("image/*") },
                                 onOpenAppearance = { showAppearance = true },
@@ -621,22 +663,62 @@ private fun TokiKeyApp(
                         }
 
                         Column(modifier = Modifier.weight(1f).fillMaxSize()) {
-                            // Responsive top bar (inline search on tablets, compact collapsible search on phones)
+                            // Responsive top bar (top-left logo + title acts as left-drawer trigger button)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = if (isMediumTablet) 18.dp else 12.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                if (!isExpandedTablet) {
-                                    Image(painterResource(R.drawable.tokikey_logo), contentDescription = "时之钥", modifier = Modifier.size(28.dp))
-                                    Spacer(Modifier.width(8.dp))
+                                if (!isExpandedTablet && (isMediumTablet || !searchOpen)) {
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable { scope.launch { drawerState.open() } }
+                                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Box {
+                                            Image(
+                                                painterResource(R.drawable.tokikey_logo),
+                                                contentDescription = "打开侧边栏",
+                                                modifier = Modifier.size(28.dp),
+                                            )
+                                            if (updateInfo?.hasUpdate == true) {
+                                                Box(
+                                                    Modifier
+                                                        .size(8.dp)
+                                                        .align(Alignment.TopEnd)
+                                                        .clip(CircleShape)
+                                                        .background(palette.danger)
+                                                )
+                                            }
+                                        }
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            "时之钥",
+                                            color = palette.textPrimary,
+                                            fontSize = if (isMediumTablet) 18.sp else 17.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                    Spacer(Modifier.width(if (isMediumTablet) 10.dp else 4.dp))
+                                } else if (!isExpandedTablet && searchOpen) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable { scope.launch { drawerState.open() } }
+                                            .padding(4.dp),
+                                    ) {
+                                        Image(
+                                            painterResource(R.drawable.tokikey_logo),
+                                            contentDescription = "打开侧边栏",
+                                            modifier = Modifier.size(28.dp),
+                                        )
+                                    }
+                                    Spacer(Modifier.width(6.dp))
                                 }
                                 if (isMediumTablet) {
-                                    if (!isExpandedTablet) {
-                                        Text("时之钥", color = palette.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                                        Spacer(Modifier.width(14.dp))
-                                    }
                                     OutlinedTextField(
                                         value = searchQuery,
                                         onValueChange = { searchQuery = it },
@@ -703,7 +785,6 @@ private fun TokiKeyApp(
                                         Icon(Icons.Rounded.Close, contentDescription = "关闭搜索", tint = palette.textPrimary)
                                     }
                                 } else {
-                                    Text("时之钥", color = palette.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                                     Spacer(Modifier.weight(1f))
                                     IconButton(onClick = { searchOpen = true }) {
                                         Icon(Icons.Rounded.Search, contentDescription = "搜索", tint = palette.textPrimary)
@@ -791,6 +872,7 @@ private fun TokiKeyApp(
                             }
                         }
                     }
+                }
                 }
             }
 
@@ -1027,10 +1109,17 @@ private fun TokiKeyApp(
         }
 
         if (showUpdateDialog) {
+            val selectedCh = UpdateChannel.fromId(settings.updateChannel)
             AppUpdateDialog(
                 checking = checkingUpdate,
+                selectedChannel = selectedCh,
                 info = updateInfo,
                 errorMessage = updateError,
+                onSelectChannel = { nextCh ->
+                    repo.updateSettings(repo.settings.copy(updateChannel = nextCh.id))
+                    refreshState()
+                    runGitHubUpdateCheck(manual = true, channelOverride = nextCh)
+                },
                 onRetry = { runGitHubUpdateCheck(manual = true) },
                 onOpenUrl = { url -> openExternalUrl(url) },
                 onDismiss = { showUpdateDialog = false },

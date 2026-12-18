@@ -139,5 +139,59 @@ class CoreSpecTest {
         assertTrue(info.hasUpdate)
         assertEquals("1.6.0", info.latestVersion)
         assertTrue(info.downloadUrl.endsWith("tokikey-android-full-v1.6.0.apk"))
+
+        // Mirror channel prefixing & releases.atom fallback parsing
+        assertEquals(UpdateChannel.MIRROR_1, UpdateChannel.fromId("mirror1"))
+        assertEquals(UpdateChannel.MIRROR_2, UpdateChannel.fromId("mirror2"))
+        assertEquals(UpdateChannel.DIRECT, UpdateChannel.fromId("unknown"))
+        val mirroredInfo = UpdateChecker.parseReleaseJson(sample, "1.5.0", "tokikey-android-full", UpdateChannel.MIRROR_1)
+        assertTrue(mirroredInfo.downloadUrl.startsWith("https://gh-proxy.com/https://github.com/"))
+
+        val atomXml = """
+            <feed xmlns="http://www.w3.org/2005/Atom">
+              <entry>
+                <title>TokiKey v1.6.0</title>
+                <updated>2026-12-18T00:00:00Z</updated>
+                <link rel="alternate" type="text/html" href="https://github.com/Creeper-OF/TokiKey/releases/tag/v1.6.0"/>
+              </entry>
+            </feed>
+        """.trimIndent()
+        val atomInfo = UpdateChecker.parseReleasesAtom(atomXml, "1.5.1", "tokikey-android-full", UpdateChannel.MIRROR_2)
+        assertTrue(atomInfo.hasUpdate)
+        assertEquals("1.6.0", atomInfo.latestVersion)
+        assertEquals("https://hk.gh-proxy.com/https://github.com/Creeper-OF/TokiKey/releases/download/v1.6.0/tokikey-android-full-v1.6.0.apk", atomInfo.downloadUrl)
+    }
+
+    @Test
+    fun testBrandIconResolverMatchingAndPrecedence() {
+        // Direct issuer match (English & Chinese)
+        assertEquals(BrandMark.GITHUB, BrandIconResolver.resolve("GitHub", "alice")?.mark)
+        assertEquals(BrandMark.GITHUB, BrandIconResolver.resolve("我的 github 小号")?.mark)
+        assertEquals(BrandMark.GOOGLE, BrandIconResolver.resolve("Google Workspace")?.mark)
+        assertEquals(BrandMark.GOOGLE, BrandIconResolver.resolve("谷歌主号")?.mark)
+        assertEquals(BrandMark.BILIBILI, BrandIconResolver.resolve("B站大会员")?.mark)
+        assertEquals(BrandMark.FNOS, BrandIconResolver.resolve("飞牛NAS")?.mark)
+        assertEquals(BrandMark.BINANCE, BrandIconResolver.resolve("币安交易所")?.mark)
+        assertEquals(BrandMark.CLOUDFLARE, BrandIconResolver.resolve("Cloudflare DNS")?.mark)
+
+        // Email domain & account fallback
+        assertEquals(BrandMark.GOOGLE, BrandIconResolver.resolve("主邮箱", "alice@gmail.com")?.mark)
+        assertEquals(BrandMark.MICROSOFT, BrandIconResolver.resolve("工作号", "bob@outlook.com")?.mark)
+        assertEquals(BrandMark.PROTON, BrandIconResolver.resolve("隐私邮", "u@proton.me")?.mark)
+        assertEquals(BrandMark.TENCENT, BrandIconResolver.resolve("个人号", "12345@qq.com")?.mark)
+
+        // Group & Steam token type fallback
+        assertEquals(BrandMark.GITHUB, BrandIconResolver.resolve("主号", "", "GitHub")?.mark)
+        assertEquals(BrandMark.STEAM, BrandIconResolver.resolve("港区大号", "", "", TokenType.STEAM)?.mark)
+
+        // Short-token boundary safety: no false positives on ordinary words
+        assertEquals(null, BrandIconResolver.resolve("ExampleCorp", "user@corp.local"))
+        assertEquals(null, BrandIconResolver.resolve("Admin", "root"))
+        assertEquals(BrandMark.X_TWITTER, BrandIconResolver.resolve("X", "handle")?.mark)
+
+        // Custom uploaded avatar takes priority over auto-matching
+        assertTrue(BrandIconResolver.hasCustomAvatar("data:image/jpeg;base64,/9j/4AAQ"))
+        assertTrue(!BrandIconResolver.hasCustomAvatar(""))
+        assertTrue(!BrandIconResolver.hasCustomAvatar(null))
     }
 }
