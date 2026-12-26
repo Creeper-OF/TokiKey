@@ -14,13 +14,25 @@ use std::time::{Duration, Instant};
 
 use backdrop::{apply_window_backdrop, position_quick_near_cursor, set_hotkey_callback};
 use state::{AppState, AppStateInner};
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, Wry};
 
 pub struct QuickRuntime {
     pub last_shown: Mutex<Instant>,
     pub tray_quick_item: Mutex<Option<MenuItem<Wry>>>,
+    pub tray_autostart_item: Mutex<Option<CheckMenuItem<Wry>>>,
+}
+
+pub fn sync_tray_autostart(app: &AppHandle, enabled: bool) {
+    if let Some(rt) = app.try_state::<QuickRuntime>() {
+        if let Ok(guard) = rt.tray_autostart_item.lock() {
+            if let Some(item) = guard.as_ref() {
+                let _ = item.set_checked(enabled);
+            }
+        }
+    }
+    let _ = app.emit_to("main", "autostart-changed", enabled);
 }
 
 pub fn format_quick_menu_label(combo: &str) -> String {
@@ -74,6 +86,7 @@ fn main() {
         .manage(QuickRuntime {
             last_shown: Mutex::new(Instant::now() - Duration::from_secs(10)),
             tray_quick_item: Mutex::new(None),
+            tray_autostart_item: Mutex::new(None),
         })
         .on_window_event(|win, event| match event {
             tauri::WindowEvent::CloseRequested { api, .. } => {
@@ -127,16 +140,21 @@ fn main() {
                 apply_window_backdrop(&quick_win, &startup_appearance);
             }
 
+            let startup_autostart = autostart::is_autostart_enabled();
             let show_i = MenuItem::with_id(app, "show", "显示主窗口", true, None::<&str>)?;
             let quick_i = MenuItem::with_id(app, "quick", format_quick_menu_label(&startup_hotkey), true, None::<&str>)?;
             let hotkey_i = MenuItem::with_id(app, "hotkey", "修改快捷窗口快捷键…", true, None::<&str>)?;
+            let autostart_i = CheckMenuItem::with_id(app, "autostart", "开机自启", true, startup_autostart, None::<&str>)?;
             let sep = PredefinedMenuItem::separator(app)?;
             let quit_i = MenuItem::with_id(app, "quit", "退出程序", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show_i, &quick_i, &hotkey_i, &sep, &quit_i])?;
+            let menu = Menu::with_items(app, &[&show_i, &quick_i, &hotkey_i, &autostart_i, &sep, &quit_i])?;
 
             if let Some(rt) = app.try_state::<QuickRuntime>() {
                 if let Ok(mut slot) = rt.tray_quick_item.lock() {
                     *slot = Some(quick_i);
+                }
+                if let Ok(mut as_slot) = rt.tray_autostart_item.lock() {
+                    *as_slot = Some(autostart_i);
                 }
             }
 
@@ -149,6 +167,12 @@ fn main() {
                     "hotkey" => {
                         show_main_window(app);
                         let _ = app.emit_to("main", "open-hotkey-settings", ());
+                    }
+                    "autostart" => {
+                        let target = !autostart::is_autostart_enabled();
+                        let final_state = autostart::set_autostart_enabled(target)
+                            .unwrap_or_else(|_| autostart::is_autostart_enabled());
+                        sync_tray_autostart(app, final_state);
                     }
                     "quit" => {
                         if let Some(win) = app.get_webview_window("main") {

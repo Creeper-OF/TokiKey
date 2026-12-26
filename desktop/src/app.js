@@ -204,6 +204,9 @@ function syncChrome() {
 
   $("btn-lock").hidden = !b.encrypted_on_disk;
   $("btn-sync-quick").hidden = !b.settings.sync?.server_url;
+  if ($("chk-side-autostart")) {
+    $("chk-side-autostart").checked = Boolean(b.autostart_enabled);
+  }
   $("vault-mode-line").textContent = `${b.encrypted_on_disk ? "主密码加密" : "免密模式"} · ${b.settings.sync?.server_url ? "自建同步" : "纯离线"}`;
   $("unlock-overlay").hidden = b.unlocked;
 }
@@ -410,15 +413,13 @@ async function checkRemoteOnStartup() {
   try {
     const st = await invoke("check_remote_update");
     if (!st.configured || !st.has_update) return;
-    if (sync.auto_sync_silent) {
-      const rep = await invoke("sync_now", { syncPassphrase: null });
-      await refreshAll();
-      showToast(`已自动更新云端最新配置（版本 #${rep.latest_rev}）`);
-    } else {
-      openRemoteUpdatePrompt(ctx, st.remote_rev, st.local_rev);
+    const rep = await invoke("sync_now", { syncPassphrase: null });
+    await refreshAll();
+    if (!rep.skipped_noop) {
+      showToast(`已自动同步云端最新配置（版本 #${rep.latest_rev}）`);
     }
   } catch {
-    // Network unreachable on startup -> stay pure offline seamlessly
+    // Network unreachable or E2EE passphrase not saved -> stay offline seamlessly
   }
 }
 
@@ -522,6 +523,18 @@ async function init() {
   $("btn-sync-quick").addEventListener("click", () => openSyncModal(ctx));
   $("btn-open-security").addEventListener("click", () => openSecurityModal(ctx));
   $("btn-check-update")?.addEventListener("click", () => openUpdateModal(ctx));
+  $("chk-side-autostart")?.addEventListener("change", async (e) => {
+    const chk = e.target;
+    try {
+      const saved = await invoke("set_autostart", { enable: chk.checked });
+      chk.checked = Boolean(saved);
+      if (state.bootstrap) state.bootstrap.autostart_enabled = Boolean(saved);
+      showToast(saved ? "已开启开机自启（启动后静默驻留托盘）" : "已关闭开机自启");
+    } catch (err) {
+      chk.checked = !chk.checked;
+      showToast(String(err));
+    }
+  });
   $("btn-lock").addEventListener("click", async () => {
     try { await invoke("lock_vault"); state.tokens = []; await refreshAll(); showToast("保险库已锁定"); }
     catch (err) { showToast(String(err)); }
@@ -604,6 +617,13 @@ async function init() {
   if (listen) {
     listen("appearance-changed", async () => {
       await refreshAll();
+    });
+    listen("autostart-changed", (ev) => {
+      const enabled = Boolean(ev.payload);
+      if (state.bootstrap) state.bootstrap.autostart_enabled = enabled;
+      if ($("chk-side-autostart")) $("chk-side-autostart").checked = enabled;
+      const modalChk = document.getElementById("chk-modal-autostart");
+      if (modalChk) modalChk.checked = enabled;
     });
     if (isQuickMode) {
       listen("quick-opened", async () => {

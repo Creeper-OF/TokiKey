@@ -736,8 +736,10 @@ pub fn get_autostart() -> bool {
 }
 
 #[tauri::command]
-pub fn set_autostart(enable: bool) -> Result<bool, String> {
-    set_autostart_enabled(enable)
+pub fn set_autostart(app: AppHandle, enable: bool) -> Result<bool, String> {
+    let saved = set_autostart_enabled(enable)?;
+    crate::sync_tray_autostart(&app, saved);
+    Ok(saved)
 }
 
 #[tauri::command]

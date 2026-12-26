@@ -29,9 +29,9 @@
 
 | 平台 | 技术栈 | 当前状态 | 发布包 |
 | :--- | :--- | :--- | :--- |
-| **Windows 桌面端** | Rust (`tokikey-core`) + Tauri v2（含开机自启 & GitHub 自动检查更新） | `v1.5.0` 已发布 | `tokikey-desktop-windows-x64-v1.5.0.zip` |
-| **Android 完整版** | Kotlin + Jetpack Compose（手机/平板自适应 + 品牌头像自动匹配 + 镜像站检查更新） | `v1.5.1` 已发布 | `tokikey-android-full-v1.5.1.apk` |
-| **Android 纯离线版** | Kotlin + Jetpack Compose（手机/平板自适应 + 品牌头像自动匹配，无 `INTERNET` 权限） | `v1.5.1` 已发布 | `tokikey-android-offline-v1.5.1.apk` |
+| **Windows 桌面端** | Rust (`tokikey-core`) + Tauri v2（含开机自启 & GitHub 自动检查更新） | `v1.5.2` 已发布 | `tokikey-desktop-windows-x64-v1.5.2.zip` |
+| **Android 完整版** | Kotlin + Jetpack Compose（手机/平板自适应 + 品牌头像自动匹配 + 镜像站检查更新） | `v1.5.2` 已发布 | `tokikey-android-full-v1.5.2.apk` |
+| **Android 纯离线版** | Kotlin + Jetpack Compose（手机/平板自适应 + 品牌头像自动匹配，无 `INTERNET` 权限） | `v1.5.2` 已发布 | `tokikey-android-offline-v1.5.2.apk` |
 | **自建同步服务端** | Go 静态单文件（x86_64 / ARM64 / Windows，含 Web 端检查更新） | `v1.5.0` 已发布 | `tokikey-server-*` / Docker |
 | **飞牛 fnOS NAS 包** | fnOS `.fpk`（x86 / ARM，支持桌面内嵌窗口） | `v1.5.0` 已发布 | `tokikey-fnos-1.5.0-{x86,arm}.fpk` |
 | **iOS 原生端** | SwiftUI（对齐 `spec/vault-sync-spec-v1.md`） | 规划中 | 见 [`ios/README.md`](./ios/README.md) |
@@ -39,11 +39,11 @@
 ## 快速开始
 
 ### 1. Windows 桌面端
-1. 从 [GitHub Releases](../../releases) 下载 `tokikey-desktop-windows-x64-v1.5.0.zip` 并解压，双击 `tokikey-desktop.exe` 即用（Windows 10/11 内置 Edge WebView2 即可运行）。
+1. 从 [GitHub Releases](../../releases) 下载 `tokikey-desktop-windows-x64-v1.5.2.zip` 并解压，双击 `tokikey-desktop.exe` 即用（Windows 10/11 内置 Edge WebView2 即可运行）。
 2. 点击 **+**（「添加令牌 / 添加服务器」）或直接按 **Ctrl+V** 粘贴：
    - 令牌二维码截图 / `otpauth://` / `otpauth-migration://` 链接；
    - 自建服务端生成的配对二维码或 `tokikey-sync://pair?...` 链接，自动填入同步配置。
-3. 在「安全与偏好」中可开启 **Windows 开机自启**（登录后自动静默驻留托盘）；应用每次启动会自动从 GitHub 检查是否有新版本，也可点击侧栏「检查更新」手动检查。
+3. 在左下角侧栏、系统托盘右键菜单或「安全与偏好」中均可一键开关 **Windows 开机自启**（登录后自动静默驻留托盘）；应用每次启动会自动从 GitHub 检查是否有新版本，也可点击侧栏「检查更新」手动检查。
 4. 如需便携数据模式，在 `tokikey-desktop.exe` 同目录新建空文件 `portable.flag`。
 
 ### 2. Android 客户端（手机 & 平板自适应）

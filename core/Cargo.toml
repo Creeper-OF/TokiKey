@@ -1,6 +1,6 @@
 [package]
 name = "tokikey-core"
-version = "1.5.0"
+version = "1.5.2"
 edition = "2021"
 description = "Shared OTP, import/export, optional E2EE vault, and sync merge core for TokiKey"
 

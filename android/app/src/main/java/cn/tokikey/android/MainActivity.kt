@@ -484,7 +484,7 @@ private fun TokiKeyApp(
         }
     }
 
-    // Check cloud sync server for updates on startup (full flavor only)
+    // Auto-sync cloud server updates on startup without confirmation dialog (full flavor only)
     LaunchedEffect(unlocked, biometricPassed) {
         if (!BuildConfig.ALLOW_NETWORK || !unlocked || !biometricPassed || startupChecked) return@LaunchedEffect
         val cfg = repo.settings.sync
@@ -492,18 +492,20 @@ private fun TokiKeyApp(
         startupChecked = true
         val status = withContext(Dispatchers.IO) { runCatching { SyncClient.checkRemoteUpdate(cfg) }.getOrNull() }
         if (status != null && status.configured && status.hasUpdate) {
-            if (cfg.autoSyncSilent) {
-                val res = withContext(Dispatchers.IO) {
-                    runCatching { SyncClient.runSync(cfg, repo.items, repo.currentPassphrase()) }
-                }
-                res.onSuccess { out ->
+            val res = withContext(Dispatchers.IO) {
+                runCatching { SyncClient.runSync(cfg, repo.items, repo.currentPassphrase()) }
+            }
+            res.onSuccess { out ->
+                if (!out.skippedNoop) {
                     repo.saveItems(out.mergedItems)
-                    repo.updateSettings(repo.settings.copy(sync = out.updatedConfig))
-                    refreshState()
-                    toast("已自动更新云端最新配置（版本 #${out.latestRev}）")
+                    val act = if (out.accepted > 0) "sync_push" else "sync_pull"
+                    repo.recordChange(act, out.summary)
                 }
-            } else {
-                pendingRemoteUpdate = status.remoteRev to status.localRev
+                repo.updateSettings(repo.settings.copy(sync = out.updatedConfig))
+                refreshState()
+                if (!out.skippedNoop) {
+                    toast("已自动同步云端最新配置（版本 #${out.latestRev}）")
+                }
             }
         }
     }

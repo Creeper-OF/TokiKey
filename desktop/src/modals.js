@@ -492,7 +492,6 @@ export function openSyncModal(ctx, pairOverride = null) {
   };
   fMode.addEventListener("change", syncModeVisibility);
   syncModeVisibility();
-  const fSilent = el("input", { type: "checkbox", checked: Boolean(sync.auto_sync_silent) });
 
   const tokenBox = el("div", { className: "field" }, [el("label", { textContent: "访问密钥 (Bearer Token)" }), fToken]);
   const accountBox = el("div", { className: "form-grid" }, [
@@ -543,7 +542,7 @@ export function openSyncModal(ctx, pairOverride = null) {
         auth_password: fUserPass.value,
         mode: fMode.value,
         sync_passphrase: fPass.value,
-        auto_sync_silent: fSilent.checked,
+        auto_sync_silent: true,
         last_server_rev: endpointChanged ? 0 : (sync.last_server_rev || 0),
         synced_fingerprints: endpointChanged ? {} : (sync.synced_fingerprints || {}),
       },
@@ -563,10 +562,10 @@ export function openSyncModal(ctx, pairOverride = null) {
     accountBox,
     el("div", { className: "field" }, [el("label", { textContent: "同步数据是否加密（由你自主选择）" }), fMode]),
     passBox,
-    el("label", { className: "row-between", style: "cursor:pointer" }, [
-      el("span", { textContent: "启动联网时自动静默更新，不再弹出询问" }),
-      fSilent,
-    ]),
+    el("p", {
+      className: "muted",
+      textContent: "启动与增删改时自动静默增量同步；所有操作记录均可在「变更记录」查看，误删可在「最近删除」或服务端历史快照一键恢复。",
+    }),
     statusLine,
     el("div", { className: "row-actions" }, [
       sync.server_url
@@ -702,12 +701,19 @@ export function openSecurityModal(ctx) {
     el("option", { value: "60", textContent: "60 秒后清空", selected: s.clipboard_clear_sec === 60 }),
   ]);
   const fNext = el("input", { type: "checkbox", checked: s.show_next_code !== false });
-  const fAutostart = el("input", { type: "checkbox", checked: Boolean(b.autostart_enabled) });
+  const fAutostart = el("input", {
+    id: "chk-modal-autostart",
+    type: "checkbox",
+    className: "fluent-switch",
+    checked: Boolean(b.autostart_enabled),
+  });
   fAutostart.addEventListener("change", async () => {
     try {
       const saved = await invoke("set_autostart", { enable: fAutostart.checked });
       fAutostart.checked = Boolean(saved);
       ctx.bootstrap.autostart_enabled = Boolean(saved);
+      const sideChk = document.getElementById("chk-side-autostart");
+      if (sideChk) sideChk.checked = Boolean(saved);
       ctx.toast(saved ? "已开启 Windows 开机自启（启动后静默驻留托盘）" : "已关闭 Windows 开机自启");
     } catch (err) {
       fAutostart.checked = !fAutostart.checked;

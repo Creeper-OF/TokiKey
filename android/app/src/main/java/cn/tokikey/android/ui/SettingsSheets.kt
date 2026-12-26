@@ -292,7 +292,6 @@ fun CloudSyncDialog(
     var authPass by remember(initSync) { mutableStateOf(initSync.authPassword) }
     var syncMode by remember(initSync) { mutableStateOf(initSync.mode.ifBlank { "e2ee" }) }
     var syncPass by remember(initSync) { mutableStateOf(initSync.syncPassphrase) }
-    var autoSilent by remember(initSync) { mutableStateOf(initSync.autoSyncSilent) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -361,14 +360,11 @@ fun CloudSyncDialog(
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("启动联网时自动更新，不再询问", fontSize = 12.5.sp)
-                        Switch(checked = autoSilent, onCheckedChange = { autoSilent = it })
-                    }
+                    Text(
+                        "启动与增删改时自动增量同步；所有记录均可在「变更记录」查看，误删可在「最近删除」或服务端快照恢复。",
+                        fontSize = 11.5.sp,
+                        color = Color.Gray,
+                    )
                     if (!syncStatusText.isNullOrBlank()) {
                         Text(syncStatusText, fontSize = 12.sp, color = Color.Gray)
                     }
@@ -383,7 +379,6 @@ fun CloudSyncDialog(
                                 authUser = ""
                                 authPass = ""
                                 syncPass = ""
-                                autoSilent = false
                                 onUpdateSettings(settings.copy(sync = SyncConfig(deviceName = settings.sync.deviceName)))
                             }) { Text("清除配置", fontSize = 12.sp, color = Color(0xFFE84545)) }
                         }
@@ -403,7 +398,7 @@ fun CloudSyncDialog(
                                 authPassword = authPass,
                                 mode = syncMode,
                                 syncPassphrase = syncPass,
-                                autoSyncSilent = autoSilent,
+                                autoSyncSilent = true,
                                 lastServerRev = if (epChanged) 0L else settings.sync.lastServerRev,
                                 syncedFingerprints = if (epChanged) emptyMap() else settings.sync.syncedFingerprints,
                             )
