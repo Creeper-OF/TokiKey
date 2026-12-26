@@ -502,6 +502,13 @@ html[data-color="light"] .brand-logo-wrap {
   display: block;
 }
 
+.row-avatar svg,
+.avatar-preview svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
 .row-center {
   min-width: 0;
   flex: 1;

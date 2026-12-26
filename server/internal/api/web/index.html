@@ -408,7 +408,8 @@
       document.getElementById("btn-copy-addr").onclick = (e) => copyText(syncAddr, e.target, "复制");
       if (!sessionStorage.getItem("tokikey_update_checked")) {
         sessionStorage.setItem("tokikey_update_checked", "1");
-        api("/api/admin/update-check").then((res) => {
+        const savedCh = localStorage.getItem("tokikey_update_channel") || "direct";
+        api(`/api/admin/update-check?channel=${encodeURIComponent(savedCh)}`).then((res) => {
           if (res?.has_update) {
             const b = document.getElementById("btn-check-update");
             if (b) b.textContent = `新版 v${res.latest_version}`;
@@ -1021,28 +1022,50 @@
       };
     }
 
-    async function showUpdateModal(st) {
-      const cur = st?.version || "1.5.0";
-      openModal("检查更新（GitHub）", `
+    async function showUpdateModal(st, chOverride) {
+      const cur = st?.version || "1.6.0";
+      const curCh = chOverride || localStorage.getItem("tokikey_update_channel") || "direct";
+      localStorage.setItem("tokikey_update_channel", curCh);
+      const CHANNELS = [
+        { id: "direct", short: "直连 GitHub", desc: "直连 GitHub (Creeper-OF/TokiKey)" },
+        { id: "mirror1", short: "镜像站 1", desc: "镜像站 1 (gh-proxy.com)" },
+        { id: "mirror2", short: "镜像站 2", desc: "镜像站 2 (hk.gh-proxy.com)" },
+      ];
+      const chObj = CHANNELS.find(c => c.id === curCh) || CHANNELS[0];
+      const tabsHtml = `<div class="seg-tabs" style="width:100%;display:grid;grid-template-columns:repeat(3,1fr)">
+        ${CHANNELS.map(c => `<button type="button" class="tab-btn ${c.id === curCh ? "active" : ""}" data-upd-ch="${c.id}">${esc(c.short)}</button>`).join("")}
+      </div>`;
+
+      openModal("检查更新", `
         <div class="between">
           <span>当前服务端版本：<strong>v${esc(cur)}</strong></span>
-          <span class="muted">Creeper-OF/TokiKey</span>
+          <span class="muted">${esc(chObj.desc)}</span>
         </div>
-        <p class="muted" id="upd-body">正在连接 GitHub 获取最新发布版本…</p>`);
+        ${tabsHtml}
+        <div id="upd-body" class="stack"><p class="muted">正在通过「${esc(chObj.desc)}」获取最新发布版本…</p></div>`);
+
+      document.querySelectorAll("[data-upd-ch]").forEach(btn => {
+        btn.onclick = () => showUpdateModal(st, btn.getAttribute("data-upd-ch"));
+      });
+
       try {
-        const res = await api("/api/admin/update-check");
+        const res = await api(`/api/admin/update-check?channel=${encodeURIComponent(curCh)}`);
         const body = document.getElementById("upd-body");
         if (!body) return;
         if (res.has_update) {
-          body.outerHTML = `
+          const isMir = curCh !== "direct";
+          body.innerHTML = `
             <p style="color:var(--ok);font-weight:600">发现新版本：v${esc(res.latest_version)}（当前 v${esc(res.current_version)}）</p>
             ${res.release_notes ? `<pre style="white-space:pre-wrap;max-height:220px;overflow:auto;font-size:12px;padding:10px;border-radius:8px;background:rgba(128,128,128,.12)">${esc(res.release_notes.slice(0, 1500))}</pre>` : ""}
-            <div class="row" style="justify-content:flex-end">
-              <a href="${esc(res.release_url)}" target="_blank" rel="noopener noreferrer"><button type="button" class="primary">前往 GitHub 下载更新</button></a>
+            <div class="row" style="justify-content:flex-end;flex-wrap:wrap">
+              ${res.fpk_x86_url ? `<a href="${esc(res.fpk_x86_url)}" target="_blank" rel="noopener noreferrer"><button type="button" class="primary">${isMir ? "镜像下载" : "下载"}飞牛 x86 .fpk</button></a>` : ""}
+              ${res.fpk_arm_url ? `<a href="${esc(res.fpk_arm_url)}" target="_blank" rel="noopener noreferrer"><button type="button">${isMir ? "镜像下载" : "下载"}飞牛 ARM .fpk</button></a>` : ""}
+              <a href="${esc(res.download_url || res.release_url)}" target="_blank" rel="noopener noreferrer"><button type="button">${isMir ? "镜像下载 Linux 二进制" : "Linux 二进制"}</button></a>
+              <a href="${esc(res.release_url)}" target="_blank" rel="noopener noreferrer"><button type="button">GitHub Release 页</button></a>
             </div>`;
         } else {
-          body.outerHTML = `
-            <p style="color:var(--ok)">当前已是 GitHub 最新正式版（v${esc(res.latest_version || res.current_version)}），无需更新。</p>
+          body.innerHTML = `
+            <p style="color:var(--ok)">当前已是最新正式版（v${esc(res.latest_version || res.current_version)}），无需更新。</p>
             <div class="row" style="justify-content:flex-end">
               <a href="${esc(res.release_url)}" target="_blank" rel="noopener noreferrer"><button type="button">查看 GitHub Releases</button></a>
             </div>`;
@@ -1050,8 +1073,9 @@
       } catch (err) {
         const body = document.getElementById("upd-body");
         if (!body) return;
-        body.outerHTML = `
+        body.innerHTML = `
           <p style="color:var(--danger)">检查失败：${esc(err.message)}</p>
+          <p class="muted">若直连超时，可点击上方切换「镜像站 1」或「镜像站 2」重试。</p>
           <div class="row" style="justify-content:flex-end">
             <a href="https://github.com/Creeper-OF/TokiKey/releases" target="_blank" rel="noopener noreferrer"><button type="button" class="primary">手动打开 GitHub Releases</button></a>
           </div>`;

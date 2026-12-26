@@ -743,8 +743,24 @@ pub fn set_autostart(app: AppHandle, enable: bool) -> Result<bool, String> {
 }
 
 #[tauri::command]
-pub async fn check_for_updates() -> Result<UpdateCheckResult, String> {
-    tauri::async_runtime::spawn_blocking(check_github_update)
+pub async fn check_for_updates(
+    state: State<'_, AppState>,
+    channel: Option<String>,
+) -> Result<UpdateCheckResult, String> {
+    let eff_channel = {
+        let mut guard = state.0.lock().map_err(|_| "state lock poisoned".to_string())?;
+        if let Some(ch) = channel {
+            let norm = crate::update::normalize_channel(&ch).to_string();
+            if guard.settings.update_channel != norm {
+                guard.settings.update_channel = norm.clone();
+                let _ = guard.save_settings();
+            }
+            norm
+        } else {
+            crate::update::normalize_channel(&guard.settings.update_channel).to_string()
+        }
+    };
+    tauri::async_runtime::spawn_blocking(move || check_github_update(&eff_channel))
         .await
         .map_err(|e| format!("更新检查任务异常: {e}"))?
 }

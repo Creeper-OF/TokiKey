@@ -26,7 +26,7 @@ docker compose up -d --build
 ```
 
 ### 3. 飞牛 fnOS 一键安装包（`.fpk`）
-- 在飞牛应用中心点击「手动安装」，直接上传 [`releases/server/tokikey-fnos-1.5.0-x86.fpk`](../releases/server/tokikey-fnos-1.5.0-x86.fpk)（ARM 设备选 `tokikey-fnos-1.5.0-arm.fpk`）。
+- 在飞牛应用中心点击「手动安装」，直接上传 [`releases/server/tokikey-fnos-1.6.0-x86.fpk`](../releases/server/tokikey-fnos-1.6.0-x86.fpk)（ARM 设备选 `tokikey-fnos-1.6.0-arm.fpk`）。
 - 安装后**同时支持三种访问方式**：
   1. 在飞牛桌面点击「时之钥」图标，直接以桌面内嵌应用窗口打开（通过 `app.sock` + `/app/tokikey/` 网关，浅/深双主题自适应）；
   2. 内网直接通过 `http://<飞牛IP>:18720/` 访问；

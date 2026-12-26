@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -14,6 +16,16 @@ const (
 	githubRepoSlug          = "Creeper-OF/TokiKey"
 	githubReleasesPageURL   = "https://github.com/Creeper-OF/TokiKey/releases"
 	defaultGitHubReleaseAPI = "https://api.github.com/repos/Creeper-OF/TokiKey/releases/latest"
+	defaultGitHubAtomURL    = "https://github.com/Creeper-OF/TokiKey/releases.atom"
+	mirror1Prefix           = "https://gh-proxy.com/"
+	mirror2Prefix           = "https://hk.gh-proxy.com/"
+)
+
+var (
+	atomEntryRe   = regexp.MustCompile(`(?s)<entry>(.*?)</entry>`)
+	atomTagHrefRe = regexp.MustCompile(`href="([^"]+/releases/tag/([^"?#]+))"`)
+	atomTitleRe   = regexp.MustCompile(`<title>([^<]+)</title>`)
+	atomUpdatedRe = regexp.MustCompile(`<updated>([^<]+)</updated>`)
 )
 
 type ghReleaseAsset struct {
@@ -34,9 +46,44 @@ type updateCheckResponse struct {
 	LatestVersion  string `json:"latest_version"`
 	HasUpdate      bool   `json:"has_update"`
 	ReleaseURL     string `json:"release_url"`
+	DownloadURL    string `json:"download_url"`
+	FpkX86URL      string `json:"fpk_x86_url,omitempty"`
+	FpkArmURL      string `json:"fpk_arm_url,omitempty"`
 	ReleaseNotes   string `json:"release_notes"`
 	PublishedAt    string `json:"published_at"`
+	Channel        string `json:"channel"`
 	Repo           string `json:"repo"`
+}
+
+func normalizeUpdateChannel(ch string) string {
+	switch strings.ToLower(strings.TrimSpace(ch)) {
+	case "mirror1":
+		return "mirror1"
+	case "mirror2":
+		return "mirror2"
+	default:
+		return "direct"
+	}
+}
+
+func applyUpdateMirror(ch, rawURL string) string {
+	clean := strings.TrimSpace(rawURL)
+	if clean == "" {
+		return ""
+	}
+	var prefix string
+	switch normalizeUpdateChannel(ch) {
+	case "mirror1":
+		prefix = mirror1Prefix
+	case "mirror2":
+		prefix = mirror2Prefix
+	default:
+		return clean
+	}
+	if strings.HasPrefix(strings.ToLower(clean), strings.ToLower(prefix)) {
+		return clean
+	}
+	return prefix + clean
 }
 
 func normalizeSemver(v string) string {
@@ -63,8 +110,7 @@ func parseSemverParts(v string) []int {
 		if end == 0 {
 			continue
 		}
-		n, err := strconv.Atoi(seg[:end])
-		if err == nil {
+		if n, err := strconv.Atoi(seg[:end]); err == nil {
 			parts = append(parts, n)
 		}
 	}
@@ -96,55 +142,137 @@ func isNewerSemver(candidate, current string) bool {
 	return false
 }
 
-func (s *Server) handleUpdateCheck(w http.ResponseWriter, r *http.Request) {
-	apiURL := s.UpdateAPIURL
-	if strings.TrimSpace(apiURL) == "" {
-		apiURL = defaultGitHubReleaseAPI
+func parseServerReleasesAtom(rawXML, curVer, ch string) (updateCheckResponse, error) {
+	em := atomEntryRe.FindStringSubmatch(rawXML)
+	if len(em) < 2 {
+		return updateCheckResponse{}, fmt.Errorf("镜像站未返回有效 Release 列表")
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	entry := em[1]
+	tm := atomTagHrefRe.FindStringSubmatch(entry)
+	if len(tm) < 3 {
+		return updateCheckResponse{}, fmt.Errorf("镜像站响应中未找到版本标签")
+	}
+	relURL := strings.TrimSpace(tm[1])
+	tag := strings.TrimSpace(tm[2])
+	latest := normalizeSemver(tag)
+
+	var title, updated string
+	if m := atomTitleRe.FindStringSubmatch(entry); len(m) >= 2 {
+		title = strings.TrimSpace(m[1])
+	}
+	if m := atomUpdatedRe.FindStringSubmatch(entry); len(m) >= 2 {
+		updated = strings.TrimSpace(m[1])
+	}
+	baseDL := fmt.Sprintf("https://github.com/%s/releases/download/%s", githubRepoSlug, tag)
+	fpkX86 := applyUpdateMirror(ch, fmt.Sprintf("%s/tokikey-fnos-%s-x86.fpk", baseDL, latest))
+	fpkArm := applyUpdateMirror(ch, fmt.Sprintf("%s/tokikey-fnos-%s-arm.fpk", baseDL, latest))
+	linuxBin := applyUpdateMirror(ch, fmt.Sprintf("%s/tokikey-server-linux-amd64", baseDL))
+
+	return updateCheckResponse{
+		CurrentVersion: curVer,
+		LatestVersion:  latest,
+		HasUpdate:      isNewerSemver(latest, curVer),
+		ReleaseURL:     relURL,
+		DownloadURL:    linuxBin,
+		FpkX86URL:      fpkX86,
+		FpkArmURL:      fpkArm,
+		ReleaseNotes:   title,
+		PublishedAt:    updated,
+		Channel:        ch,
+		Repo:           githubRepoSlug,
+	}, nil
+}
+
+func (s *Server) fetchTextWithTimeout(parent context.Context, urlStr, accept, curVer string) (string, int, error) {
+	ctx, cancel := context.WithTimeout(parent, 8*time.Second)
 	defer cancel()
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, urlStr, nil)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "构造更新检查请求失败"})
-		return
+		return "", 0, err
 	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "TokiKey-Server/"+normalizeSemver(s.Version))
-
+	req.Header.Set("Accept", accept)
+	req.Header.Set("User-Agent", "TokiKey-Server/"+curVer)
 	cli := &http.Client{Timeout: 8 * time.Second}
 	resp, err := cli.Do(req)
 	if err != nil {
-		writeJSON(w, http.StatusBadGateway, map[string]any{"error": fmt.Sprintf("连接 GitHub 检查更新失败: %v", err)})
-		return
+		return "", 0, err
 	}
 	defer resp.Body.Close()
-
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		writeJSON(w, http.StatusBadGateway, map[string]any{"error": fmt.Sprintf("GitHub 返回 HTTP %d", resp.StatusCode)})
-		return
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+	if err != nil {
+		return "", resp.StatusCode, err
 	}
+	return string(raw), resp.StatusCode, nil
+}
 
-	var rel ghLatestRelease
-	if err := json.NewDecoder(resp.Body).Decode(&rel); err != nil {
-		writeJSON(w, http.StatusBadGateway, map[string]any{"error": "解析 GitHub Release 响应失败"})
-		return
-	}
-
+func (s *Server) handleUpdateCheck(w http.ResponseWriter, r *http.Request) {
+	ch := normalizeUpdateChannel(r.URL.Query().Get("channel"))
 	cur := normalizeSemver(s.Version)
-	latest := normalizeSemver(rel.TagName)
-	relURL := strings.TrimSpace(rel.HTMLURL)
-	if relURL == "" {
-		relURL = githubReleasesPageURL
+
+	apiURL := s.UpdateAPIURL
+	if strings.TrimSpace(apiURL) == "" {
+		apiURL = applyUpdateMirror(ch, defaultGitHubReleaseAPI)
 	}
 
-	writeJSON(w, http.StatusOK, updateCheckResponse{
-		CurrentVersion: cur,
-		LatestVersion:  latest,
-		HasUpdate:      isNewerSemver(latest, cur),
-		ReleaseURL:     relURL,
-		ReleaseNotes:   strings.TrimSpace(rel.Body),
-		PublishedAt:    strings.TrimSpace(rel.PublishedAt),
-		Repo:           githubRepoSlug,
-	})
+	body, code, err := s.fetchTextWithTimeout(r.Context(), apiURL, "application/vnd.github+json", cur)
+	if err == nil && code >= 200 && code < 300 {
+		var rel ghLatestRelease
+		if jerr := json.Unmarshal([]byte(body), &rel); jerr == nil && strings.TrimSpace(rel.TagName) != "" {
+			latest := normalizeSemver(rel.TagName)
+			relURL := strings.TrimSpace(rel.HTMLURL)
+			if relURL == "" {
+				relURL = githubReleasesPageURL
+			}
+			var dlLinux, fpkX86, fpkArm string
+			for _, a := range rel.Assets {
+				nl := strings.ToLower(a.Name)
+				u := strings.TrimSpace(a.BrowserDownloadURL)
+				if u == "" {
+					continue
+				}
+				switch {
+				case strings.Contains(nl, "tokikey-fnos-") && strings.HasSuffix(nl, "-x86.fpk"):
+					fpkX86 = applyUpdateMirror(ch, u)
+				case strings.Contains(nl, "tokikey-fnos-") && strings.HasSuffix(nl, "-arm.fpk"):
+					fpkArm = applyUpdateMirror(ch, u)
+				case nl == "tokikey-server-linux-amd64":
+					dlLinux = applyUpdateMirror(ch, u)
+				}
+			}
+			if dlLinux == "" {
+				dlLinux = applyUpdateMirror(ch, relURL)
+			}
+			writeJSON(w, http.StatusOK, updateCheckResponse{
+				CurrentVersion: cur,
+				LatestVersion:  latest,
+				HasUpdate:      isNewerSemver(latest, cur),
+				ReleaseURL:     relURL,
+				DownloadURL:    dlLinux,
+				FpkX86URL:      fpkX86,
+				FpkArmURL:      fpkArm,
+				ReleaseNotes:   strings.TrimSpace(rel.Body),
+				PublishedAt:    strings.TrimSpace(rel.PublishedAt),
+				Channel:        ch,
+				Repo:           githubRepoSlug,
+			})
+			return
+		}
+	}
+
+	// Mirror fallback via github.com/releases.atom
+	if ch != "direct" && strings.TrimSpace(s.UpdateAPIURL) == "" {
+		atomURL := applyUpdateMirror(ch, defaultGitHubAtomURL)
+		if xmlText, acode, aerr := s.fetchTextWithTimeout(r.Context(), atomURL, "application/atom+xml, application/xml, */*", cur); aerr == nil && acode >= 200 && acode < 300 {
+			if out, perr := parseServerReleasesAtom(xmlText, cur, ch); perr == nil {
+				writeJSON(w, http.StatusOK, out)
+				return
+			}
+		}
+	}
+
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]any{"error": fmt.Sprintf("连接更新源失败: %v", err)})
+		return
+	}
+	writeJSON(w, http.StatusBadGateway, map[string]any{"error": fmt.Sprintf("更新源返回异常 (HTTP %d)", code)})
 }

@@ -1,5 +1,5 @@
 appname                    = tokikey
-version                    = 1.5.0
+version                    = 1.6.0
 display_name               = 时之钥同步服务端
 desc                       = 时之钥（TokiKey）跨平台 2FA 验证器自建同步服务端：支持飞牛桌面窗口直接打开、HTTP 18720 与独立 HTTPS 18721 双端口并行、NAS 本地证书路径浏览与自动续签热重载、多用户邀请制隔离、明文与端到端加密自由选择、一键扫码配对及 30 份历史快照回滚。
 platform                   = x86

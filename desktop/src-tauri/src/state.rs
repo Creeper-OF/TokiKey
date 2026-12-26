@@ -161,6 +161,8 @@ pub struct AppSettings {
     pub quick_hotkey: String,
     #[serde(default = "default_true")]
     pub close_to_tray: bool,
+    #[serde(default = "default_update_channel")]
+    pub update_channel: String,
     #[serde(default)]
     pub appearance: AppearanceSettings,
     #[serde(default)]
@@ -179,6 +181,9 @@ fn default_true() -> bool {
 fn default_quick_hotkey() -> String {
     "Alt+Shift+K".to_string()
 }
+fn default_update_channel() -> String {
+    "direct".to_string()
+}
 
 impl Default for AppSettings {
     fn default() -> Self {
@@ -188,6 +193,7 @@ impl Default for AppSettings {
             show_next_code: true,
             quick_hotkey: default_quick_hotkey(),
             close_to_tray: true,
+            update_channel: default_update_channel(),
             appearance: AppearanceSettings::default(),
             sync: SyncSettings::default(),
         }

@@ -1,6 +1,7 @@
 import { invoke } from "./api.js";
 import { applyAppearanceCSS, renderAppearanceDrawer } from "./appearance.js";
-import { formatCodeDisplay, ICONS, isImageDataUrl, resolveAvatarFallback } from "./icons.js";
+import { renderTokenAvatarHtml } from "./brand_icons.js";
+import { formatCodeDisplay, ICONS } from "./icons.js";
 import {
   downloadTextFile,
   fileToBase64,
@@ -253,10 +254,7 @@ function renderGrid() {
   if (state.filter === "trash" && !isQuickMode) {
     $("empty-state").hidden = state.deletedTokens.length > 0;
     for (const item of state.deletedTokens) {
-      const fb = resolveAvatarFallback(item);
-      const avatarHtml = isImageDataUrl(item.icon)
-        ? `<span class="row-avatar"><img src="${item.icon}" alt="" draggable="false"/></span>`
-        : `<span class="row-avatar" style="background:${escapeHtml(fb.bg)}">${escapeHtml(fb.glyph)}</span>`;
+      const avatarHtml = renderTokenAvatarHtml(item);
       const row = document.createElement("div");
       row.className = "token-row";
       row.innerHTML = `
@@ -327,10 +325,7 @@ function renderGrid() {
       if (e.key === "Enter" || e.key === " ") { e.preventDefault(); copyCode(tv); }
     });
 
-    const fb = resolveAvatarFallback(item);
-    const avatarHtml = isImageDataUrl(item.icon)
-      ? `<span class="row-avatar"><img src="${item.icon}" alt="" draggable="false"/></span>`
-      : `<span class="row-avatar" style="background:${escapeHtml(fb.bg)}">${escapeHtml(fb.glyph)}</span>`;
+    const avatarHtml = renderTokenAvatarHtml(item);
 
     const displayName = item.issuer || item.account || "未命名";
     const nameHtml = avatarOnly

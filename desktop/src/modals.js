@@ -1,4 +1,5 @@
 import { invoke } from "./api.js";
+import { renderBrandSvg, resolveBrandIcon } from "./brand_icons.js";
 
 function el(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
@@ -159,19 +160,33 @@ export function openTokenModal(ctx, editItem = null) {
 
     const avatarFile = el("input", { type: "file", accept: "image/*", hidden: true });
     const avatarPreview = el("div", { className: "avatar-preview", title: "点击上传自定义头像", onClick: () => avatarFile.click() });
+    const avatarHint = el("span", { className: "muted", textContent: "" });
     const renderAvatarPreview = () => {
       avatarPreview.innerHTML = "";
+      avatarPreview.style.background = "";
       if (avatarData && avatarData.startsWith("data:image/")) {
         avatarPreview.appendChild(el("img", { src: avatarData, alt: "头像" }));
+        avatarHint.textContent = "当前使用自定义头像（点击「恢复自动」可切回品牌自动匹配，随备份/同步保存）";
+        return;
+      }
+      const curIssuer = fIssuer ? fIssuer.value : item.issuer;
+      const curAccount = fAccount ? fAccount.value : item.account;
+      const curGroup = fGroup ? fGroup.value : item.group;
+      const curType = fType ? fType.value : item.token_type;
+      const brand = resolveBrandIcon(curIssuer, curAccount, curGroup, curType);
+      if (brand) {
+        avatarPreview.innerHTML = renderBrandSvg(brand);
+        avatarHint.textContent = `已自动匹配「${brand.name}」图标 · 可随时上传自定义头像覆盖`;
       } else {
-        avatarPreview.textContent = (fIssuer?.value || item.issuer || "头").slice(0, 2).toUpperCase();
+        avatarPreview.textContent = (curIssuer || curAccount || "头").slice(0, 2).toUpperCase();
+        avatarHint.textContent = "未上传头像时将按服务名 / 账号自动匹配内置品牌图标";
       }
     };
 
-    const fIssuer = el("input", { type: "text", value: item.issuer, placeholder: "自定义昵称 / 服务名（如 GitHub、小号）", onInput: renderAvatarPreview });
-    const fAccount = el("input", { type: "text", value: item.account, placeholder: "账号（可选）" });
+    const fIssuer = el("input", { type: "text", value: item.issuer, placeholder: "自定义昵称 / 服务名（如 GitHub、Google）", onInput: renderAvatarPreview });
+    const fAccount = el("input", { type: "text", value: item.account, placeholder: "账号（可选，如 alice@gmail.com）", onInput: renderAvatarPreview });
     const fSecret = el("input", { type: "text", value: item.secret, placeholder: "Base32 密钥（自动忽略空格与大小写）" });
-    const fType = el("select", {}, [
+    const fType = el("select", { onChange: renderAvatarPreview }, [
       el("option", { value: "totp", textContent: "TOTP（按时间刷新）", selected: item.token_type === "totp" }),
       el("option", { value: "hotp", textContent: "HOTP（按计数器刷新）", selected: item.token_type === "hotp" }),
       el("option", { value: "steam", textContent: "Steam Guard（5位字母码）", selected: item.token_type === "steam" }),
@@ -184,7 +199,7 @@ export function openTokenModal(ctx, editItem = null) {
     const fDigits = el("input", { type: "number", value: item.digits || 6, min: 4, max: 10 });
     const fPeriod = el("input", { type: "number", value: item.period || 30, min: 5, max: 300 });
     const fCounter = el("input", { type: "number", value: item.counter || 0, min: 0 });
-    const fGroup = el("input", { type: "text", value: item.group || "", placeholder: "分组（可选）" });
+    const fGroup = el("input", { type: "text", value: item.group || "", placeholder: "分组（可选）", onInput: renderAvatarPreview });
     const fNote = el("input", { type: "text", value: item.note || "", placeholder: "备注（可选）" });
 
     avatarFile.addEventListener("change", async () => {
@@ -205,9 +220,9 @@ export function openTokenModal(ctx, editItem = null) {
       el("div", { className: "form-stack" }, [
         el("div", { className: "row-actions", style: "justify-content:flex-start" }, [
           el("button", { type: "button", className: "secondary-btn", textContent: "上传头像图片", onClick: () => avatarFile.click() }),
-          el("button", { type: "button", className: "secondary-btn", textContent: "恢复默认", onClick: () => { avatarData = ""; renderAvatarPreview(); } }),
+          el("button", { type: "button", className: "secondary-btn", textContent: "恢复自动", onClick: () => { avatarData = ""; renderAvatarPreview(); } }),
         ]),
-        el("span", { className: "muted", textContent: "支持 PNG/JPG/WebP，自动裁切为轻量化方图并随备份/同步保存" }),
+        avatarHint,
       ]),
     ]);
 
@@ -805,24 +820,46 @@ export function openSecurityModal(ctx) {
 }
 
 export function openUpdateModal(ctx, initialRes = null) {
-  const curVer = ctx.bootstrap?.app_version || "1.5.0";
+  const curVer = ctx.bootstrap?.app_version || "1.6.0";
+  let curChannel = ctx.bootstrap?.settings?.update_channel || "direct";
+  const CHANNELS = [
+    { id: "direct", short: "直连 GitHub", desc: "直连 GitHub (Creeper-OF/TokiKey)" },
+    { id: "mirror1", short: "镜像站 1", desc: "镜像站 1 (gh-proxy.com)" },
+    { id: "mirror2", short: "镜像站 2", desc: "镜像站 2 (hk.gh-proxy.com)" },
+  ];
   const box = el("div", { className: "form-stack" });
 
   function renderResult(res, errMsg = null, loading = false) {
     box.innerHTML = "";
+    const chObj = CHANNELS.find((c) => c.id === curChannel) || CHANNELS[0];
     box.appendChild(el("div", { className: "row-between" }, [
       el("span", { textContent: `当前版本：v${curVer}` }),
-      el("span", { className: "muted", textContent: "GitHub: Creeper-OF/TokiKey" }),
+      el("span", { className: "muted", textContent: chObj.desc }),
     ]));
 
+    const seg = el("div", { className: "segmented" }, CHANNELS.map((ch) =>
+      el("button", {
+        type: "button",
+        className: `seg-btn ${curChannel === ch.id ? "active" : ""}`,
+        textContent: ch.short,
+        onClick: () => {
+          curChannel = ch.id;
+          if (ctx.bootstrap?.settings) ctx.bootstrap.settings.update_channel = ch.id;
+          runCheck(ch.id);
+        },
+      })
+    ));
+    box.appendChild(seg);
+
     if (loading) {
-      box.appendChild(el("p", { className: "muted", textContent: "正在连接 GitHub 获取最新发布版本…" }));
+      box.appendChild(el("p", { className: "muted", textContent: `正在通过「${chObj.desc}」获取最新发布版本…` }));
       return;
     }
     if (errMsg) {
       box.appendChild(el("div", { className: "error-text", textContent: `检查更新失败：${errMsg}` }));
+      box.appendChild(el("p", { className: "muted", textContent: "若直连超时，可点击上方切换「镜像站 1」或「镜像站 2」重试。" }));
       box.appendChild(el("div", { className: "row-actions" }, [
-        el("button", { type: "button", className: "secondary-btn", textContent: "重新检查", onClick: runCheck }),
+        el("button", { type: "button", className: "secondary-btn", textContent: "重新检查", onClick: () => runCheck(curChannel) }),
         el("button", {
           type: "button", className: "primary-btn", textContent: "打开 GitHub Releases",
           onClick: () => invoke("open_external_url", { url: "https://github.com/Creeper-OF/TokiKey/releases" }).catch((e) => ctx.toast(String(e))),
@@ -847,26 +884,28 @@ export function openUpdateModal(ctx, initialRes = null) {
           onClick: () => invoke("open_external_url", { url: res.release_url }).catch((e) => ctx.toast(String(e))),
         }),
         el("button", {
-          type: "button", className: "primary-btn", textContent: "前往下载安装包",
+          type: "button", className: "primary-btn",
+          textContent: curChannel === "direct" ? "前往下载安装包" : "镜像下载安装包",
           onClick: () => invoke("open_external_url", { url: res.download_url || res.release_url }).catch((e) => ctx.toast(String(e))),
         }),
       ]));
     } else {
       box.appendChild(el("p", {
         style: "color: var(--ok, #2fa866);",
-        textContent: `当前已是 GitHub 最新正式版（v${res.latest_version || res.current_version}），无需更新。`,
+        textContent: `当前已是最新正式版（v${res.latest_version || res.current_version}），无需更新。`,
       }));
       box.appendChild(el("div", { className: "row-actions" }, [
-        el("button", { type: "button", className: "secondary-btn", textContent: "重新检查", onClick: runCheck }),
+        el("button", { type: "button", className: "secondary-btn", textContent: "重新检查", onClick: () => runCheck(curChannel) }),
         el("button", { type: "button", className: "primary-btn", textContent: "关闭", onClick: ctx.closeModal }),
       ]));
     }
   }
 
-  async function runCheck() {
+  async function runCheck(chOverride = null) {
     renderResult(null, null, true);
     try {
-      const res = await invoke("check_for_updates");
+      const res = await invoke("check_for_updates", { channel: chOverride || curChannel });
+      if (res?.channel) curChannel = res.channel;
       renderResult(res);
     } catch (err) {
       renderResult(null, String(err));
@@ -874,8 +913,12 @@ export function openUpdateModal(ctx, initialRes = null) {
   }
 
   ctx.openModal("检查更新", box);
-  if (initialRes) renderResult(initialRes);
-  else runCheck();
+  if (initialRes) {
+    if (initialRes.channel) curChannel = initialRes.channel;
+    renderResult(initialRes);
+  } else {
+    runCheck(curChannel);
+  }
 }
 
 function eventToHotkeyString(e) {
