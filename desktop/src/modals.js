@@ -874,21 +874,79 @@ export function openUpdateModal(ctx, initialRes = null) {
       }));
       if (res.release_notes) {
         box.appendChild(el("pre", {
-          style: "white-space: pre-wrap; max-height: 220px; overflow: auto; font-size: 12px; padding: 10px; border-radius: 8px; background: rgba(128,128,128,0.12);",
+          style: "white-space: pre-wrap; max-height: 200px; overflow: auto; font-size: 12px; padding: 10px; border-radius: 8px; background: rgba(128,128,128,0.12);",
           textContent: res.release_notes.slice(0, 1500),
         }));
       }
-      box.appendChild(el("div", { className: "row-actions" }, [
-        el("button", {
-          type: "button", className: "secondary-btn", textContent: "查看 Release 说明",
-          onClick: () => invoke("open_external_url", { url: res.release_url }).catch((e) => ctx.toast(String(e))),
-        }),
-        el("button", {
-          type: "button", className: "primary-btn",
-          textContent: curChannel === "direct" ? "前往下载安装包" : "镜像下载安装包",
-          onClick: () => invoke("open_external_url", { url: res.download_url || res.release_url }).catch((e) => ctx.toast(String(e))),
-        }),
-      ]));
+      const progWrap = el("div", { className: "form-stack", hidden: true });
+      const progFill = el("div", { className: "upd-progress-fill" });
+      const progTrack = el("div", { className: "upd-progress-track" }, [progFill]);
+      const progText = el("span", { className: "muted", textContent: "准备下载…" });
+      progWrap.appendChild(progTrack);
+      progWrap.appendChild(progText);
+      box.appendChild(progWrap);
+
+      const btnBrowser = el("button", {
+        type: "button", className: "secondary-btn", textContent: "浏览器下载",
+        onClick: () => invoke("open_external_url", { url: res.download_url || res.release_url }).catch((e) => ctx.toast(String(e))),
+      });
+      const btnRelease = el("button", {
+        type: "button", className: "secondary-btn", textContent: "Release 说明",
+        onClick: () => invoke("open_external_url", { url: res.release_url }).catch((e) => ctx.toast(String(e))),
+      });
+      const btnAuto = el("button", {
+        type: "button",
+        className: "primary-btn",
+        textContent: curChannel === "direct" ? "应用内更新并重启" : "镜像下载并自动重启",
+        onClick: async () => {
+          btnAuto.disabled = true;
+          seg.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+          progWrap.hidden = false;
+          progFill.style.width = "4%";
+          progText.textContent = "正在连接下载源…";
+
+          let unlisten = null;
+          const listenFn = window.__TAURI__?.event?.listen;
+          if (listenFn) {
+            unlisten = await listenFn("update-download-progress", (ev) => {
+              const p = ev.payload || {};
+              const mb = ((p.downloaded_bytes || 0) / 1048576).toFixed(2);
+              if (p.phase === "extracting") {
+                progFill.style.width = "100%";
+                progText.textContent = `下载完成（${mb} MB），正在校验 SHA-256 / CRC32 并解压…`;
+              } else if (p.phase === "restarting") {
+                progFill.style.width = "100%";
+                progText.textContent = "更新替换完成，正在自动重启新版本…";
+              } else if (p.total_bytes > 0) {
+                const pct = Math.min(100, Math.round(((p.downloaded_bytes || 0) / p.total_bytes) * 100));
+                const totMb = (p.total_bytes / 1048576).toFixed(2);
+                progFill.style.width = `${pct}%`;
+                progText.textContent = `正在下载：${mb} MB / ${totMb} MB (${pct}%)`;
+              } else {
+                progFill.style.width = "60%";
+                progText.textContent = `正在下载：已接收 ${mb} MB…`;
+              }
+            });
+          }
+
+          try {
+            await invoke("download_and_install_update", {
+              downloadUrl: res.download_url,
+              latestVersion: res.latest_version,
+              releaseNotes: res.release_notes || "",
+            });
+          } catch (err) {
+            btnAuto.disabled = false;
+            seg.querySelectorAll("button").forEach((b) => { b.disabled = false; });
+            progText.textContent = `自动更新失败：${err}`;
+            progText.className = "error-text";
+          } finally {
+            if (typeof unlisten === "function") unlisten();
+          }
+        },
+      });
+
+      box.appendChild(el("div", { className: "row-actions" }, [btnRelease, btnBrowser, btnAuto]));
     } else {
       box.appendChild(el("p", {
         style: "color: var(--ok, #2fa866);",

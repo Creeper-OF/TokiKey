@@ -18,6 +18,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -528,17 +529,26 @@ fun AppUpdateDialog(
     selectedChannel: UpdateChannel,
     info: AppUpdateInfo?,
     errorMessage: String?,
+    downloading: Boolean = false,
+    downloadedBytes: Long = 0L,
+    downloadTotalBytes: Long = -1L,
+    downloadedReady: Boolean = false,
+    downloadStatusText: String? = null,
     onSelectChannel: (UpdateChannel) -> Unit,
+    onDownloadAndInstall: (AppUpdateInfo) -> Unit,
+    onCancelDownload: () -> Unit,
+    onInstallReadyApk: () -> Unit,
     onRetry: () -> Unit,
     onOpenUrl: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!downloading) onDismiss() },
         title = {
             Text(
                 when {
                     !BuildConfig.ALLOW_NETWORK -> "版本与更新（纯离线版）"
+                    downloading -> "正在下载更新…"
                     checking -> "正在检查更新…"
                     info?.hasUpdate == true -> "发现新版本 v${info.latestVersion}"
                     else -> "检查更新"
@@ -559,6 +569,7 @@ fun AppUpdateDialog(
                         UpdateChannel.entries.forEach { ch ->
                             FilterChip(
                                 selected = selectedChannel == ch,
+                                enabled = !downloading,
                                 onClick = { onSelectChannel(ch) },
                                 label = { Text(ch.shortLabel, fontSize = 11.5.sp) },
                             )
@@ -589,7 +600,26 @@ fun AppUpdateDialog(
                     }
                     info != null && info.hasUpdate -> {
                         Text("最新正式版：v${info.latestVersion}", fontSize = 13.sp, color = Color(0xFF2FA866), fontWeight = FontWeight.SemiBold)
-                        if (info.releaseNotes.isNotBlank()) {
+                        if (downloading) {
+                            val mbDown = downloadedBytes.toDouble() / (1024.0 * 1024.0)
+                            if (downloadTotalBytes > 0L) {
+                                val pct = (downloadedBytes.toFloat() / downloadTotalBytes.toFloat()).coerceIn(0f, 1f)
+                                val mbTot = downloadTotalBytes.toDouble() / (1024.0 * 1024.0)
+                                LinearProgressIndicator(progress = { pct }, modifier = Modifier.fillMaxWidth())
+                                Text(
+                                    "已下载 ${"%.2f".format(mbDown)} MB / ${"%.2f".format(mbTot)} MB (${(pct * 100).toInt()}%)",
+                                    fontSize = 12.sp,
+                                    color = Color.Gray,
+                                )
+                            } else {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                Text("已下载 ${"%.2f".format(mbDown)} MB…", fontSize = 12.sp, color = Color.Gray)
+                            }
+                        }
+                        if (!downloadStatusText.isNullOrBlank()) {
+                            Text(downloadStatusText, fontSize = 12.sp, color = if (downloadedReady) Color(0xFF2FA866) else Color(0xFFE84545))
+                        }
+                        if (info.releaseNotes.isNotBlank() && !downloading) {
                             HorizontalDivider()
                             Text(info.releaseNotes.take(900), fontSize = 12.sp, color = Color.Gray)
                         }
@@ -605,9 +635,15 @@ fun AppUpdateDialog(
                 !BuildConfig.ALLOW_NETWORK -> {
                     Button(onClick = { onOpenUrl(UpdateChecker.RELEASES_PAGE_URL) }) { Text("打开 GitHub") }
                 }
+                downloading -> {
+                    OutlinedButton(onClick = onCancelDownload) { Text("取消下载", color = Color(0xFFE84545)) }
+                }
+                info?.hasUpdate == true && downloadedReady -> {
+                    Button(onClick = onInstallReadyApk) { Text("立即调起安装器") }
+                }
                 info?.hasUpdate == true -> {
-                    Button(onClick = { onOpenUrl(info.downloadUrl) }) {
-                        Text(if (selectedChannel.isMirror) "镜像下载 APK" else "前往下载")
+                    Button(onClick = { onDownloadAndInstall(info) }) {
+                        Text(if (selectedChannel.isMirror) "镜像下载并安装" else "应用内下载并安装")
                     }
                 }
                 errorMessage != null -> {
@@ -620,9 +656,10 @@ fun AppUpdateDialog(
         },
         dismissButton = {
             when {
+                downloading -> null
                 info?.hasUpdate == true -> {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TextButton(onClick = { onOpenUrl(info.releaseUrl) }) { Text("Release 页") }
+                        TextButton(onClick = { onOpenUrl(info.downloadUrl) }) { Text("浏览器下载") }
                         TextButton(onClick = onDismiss) { Text("稍后") }
                     }
                 }

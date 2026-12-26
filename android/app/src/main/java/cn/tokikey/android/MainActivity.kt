@@ -66,6 +66,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -89,6 +90,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import cn.tokikey.android.core.AppUpdateInfo
 import cn.tokikey.android.core.OtpEngine
 import cn.tokikey.android.core.SyncClient
@@ -99,11 +103,15 @@ import cn.tokikey.android.core.UpdateChecker
 import cn.tokikey.android.core.UriCodec
 import cn.tokikey.android.core.VaultCrypto
 import cn.tokikey.android.core.VaultFile
+import cn.tokikey.android.data.ApkUpdateInstaller
 import cn.tokikey.android.data.ImageHelper
+import cn.tokikey.android.data.InstallLaunchStatus
 import cn.tokikey.android.data.QrHelper
 import cn.tokikey.android.data.VaultRepository
 import cn.tokikey.android.ui.AppDrawerSheet
 import cn.tokikey.android.ui.AppUpdateDialog
+import java.io.File
+import kotlinx.coroutines.CancellationException
 import cn.tokikey.android.ui.AppearanceDialog
 import cn.tokikey.android.ui.ChangeLogsDialog
 import cn.tokikey.android.ui.CloudSyncDialog
@@ -131,6 +139,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        ApkUpdateInstaller.cleanupStaleApks(applicationContext)
         repo = VaultRepository(applicationContext)
         applyFlagSecure(repo.settings.flagSecure)
 
@@ -233,14 +242,90 @@ private fun TokiKeyApp(
     var showMoreMenu by remember { mutableStateOf(false) }
     var syncStatus by remember { mutableStateOf<String?>(null) }
 
-    // GitHub App Update check state
+    // GitHub App Update check & in-app APK download/install state
     var showUpdateDialog by remember { mutableStateOf(false) }
     var checkingUpdate by remember { mutableStateOf(false) }
     var updateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
     var updateError by remember { mutableStateOf<String?>(null) }
     var appUpdateAutoChecked by remember { mutableStateOf(false) }
     var updateCheckJob by remember { mutableStateOf<Job?>(null) }
+    var apkDownloadJob by remember { mutableStateOf<Job?>(null) }
+    var downloadingApk by remember { mutableStateOf(false) }
+    var downloadedBytes by remember { mutableLongStateOf(0L) }
+    var downloadTotalBytes by remember { mutableLongStateOf(-1L) }
+    var downloadedApkFile by remember { mutableStateOf<File?>(null) }
+    var downloadStatusNote by remember { mutableStateOf<String?>(null) }
+    var waitingInstallPermission by remember { mutableStateOf(false) }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
+
+    fun triggerApkInstall(file: File) {
+        runCatching { ApkUpdateInstaller.launchInstaller(activity, file) }
+            .onSuccess { st ->
+                if (st == InstallLaunchStatus.NEEDS_UNKNOWN_SOURCE_PERMISSION) {
+                    waitingInstallPermission = true
+                    downloadStatusNote = "安装包已就绪，请开启「允许来自此来源的应用」后返回即可自动安装"
+                } else {
+                    waitingInstallPermission = false
+                    downloadStatusNote = "已调起系统安装器"
+                }
+            }
+            .onFailure { err ->
+                downloadStatusNote = "调起安装器失败：${err.message}"
+            }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, waitingInstallPermission, downloadedApkFile) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && waitingInstallPermission) {
+                val f = downloadedApkFile
+                if (f != null && f.exists() && (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || activity.packageManager.canRequestPackageInstalls())) {
+                    waitingInstallPermission = false
+                    triggerApkInstall(f)
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    fun startInAppApkDownload(targetInfo: AppUpdateInfo) {
+        if (!BuildConfig.ALLOW_NETWORK || downloadingApk) return
+        apkDownloadJob?.cancel()
+        downloadingApk = true
+        downloadedBytes = 0L
+        downloadTotalBytes = -1L
+        downloadedApkFile = null
+        downloadStatusNote = null
+        apkDownloadJob = scope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    ApkUpdateInstaller.downloadApk(
+                        context = activity,
+                        downloadUrl = targetInfo.downloadUrl,
+                        latestVersion = targetInfo.latestVersion,
+                        releaseNotes = targetInfo.releaseNotes,
+                        onProgress = { got, tot ->
+                            downloadedBytes = got
+                            downloadTotalBytes = tot
+                        },
+                    )
+                }
+            }
+            downloadingApk = false
+            res.onSuccess { file ->
+                downloadedApkFile = file
+                downloadStatusNote = "下载完成并通过校验，正在调起系统安装器…"
+                triggerApkInstall(file)
+            }.onFailure { err ->
+                if (err is CancellationException) {
+                    downloadStatusNote = "已取消下载"
+                } else {
+                    downloadStatusNote = "下载失败：${err.message}"
+                }
+            }
+        }
+    }
 
     fun openExternalUrl(url: String) {
         runCatching {
@@ -1112,16 +1197,27 @@ private fun TokiKeyApp(
 
         if (showUpdateDialog) {
             val selectedCh = UpdateChannel.fromId(settings.updateChannel)
+            val readyFile = downloadedApkFile?.takeIf { it.exists() }
             AppUpdateDialog(
                 checking = checkingUpdate,
                 selectedChannel = selectedCh,
                 info = updateInfo,
                 errorMessage = updateError,
+                downloading = downloadingApk,
+                downloadedBytes = downloadedBytes,
+                downloadTotalBytes = downloadTotalBytes,
+                downloadedReady = readyFile != null,
+                downloadStatusText = downloadStatusNote,
                 onSelectChannel = { nextCh ->
+                    downloadedApkFile = null
+                    downloadStatusNote = null
                     repo.updateSettings(repo.settings.copy(updateChannel = nextCh.id))
                     refreshState()
                     runGitHubUpdateCheck(manual = true, channelOverride = nextCh)
                 },
+                onDownloadAndInstall = { info -> startInAppApkDownload(info) },
+                onCancelDownload = { apkDownloadJob?.cancel(); downloadingApk = false },
+                onInstallReadyApk = { if (readyFile != null) triggerApkInstall(readyFile) },
                 onRetry = { runGitHubUpdateCheck(manual = true) },
                 onOpenUrl = { url -> openExternalUrl(url) },
                 onDismiss = { showUpdateDialog = false },

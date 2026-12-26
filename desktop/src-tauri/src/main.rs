@@ -5,6 +5,7 @@ mod backdrop;
 mod commands;
 mod hotkey;
 mod qr;
+mod self_update;
 mod state;
 mod sync;
 mod update;
@@ -77,6 +78,7 @@ pub fn show_main_window(app: &AppHandle) {
 }
 
 fn main() {
+    self_update::cleanup_old_binaries();
     let initial = AppStateInner::load();
     let startup_appearance = initial.settings.appearance.clone();
     let startup_hotkey = initial.settings.quick_hotkey.clone();
@@ -238,6 +240,7 @@ fn main() {
             commands::get_autostart,
             commands::set_autostart,
             commands::check_for_updates,
+            commands::download_and_install_update,
             commands::open_external_url,
             commands::win_minimize,
             commands::win_toggle_maximize,

@@ -37,16 +37,16 @@ echo "=== [2/3] Assembling Full & Offline Release APKs ==="
 FULL_APK="${BUILD_ROOT}/app/outputs/apk/full/release/app-full-release.apk"
 OFFLINE_APK="${BUILD_ROOT}/app/outputs/apk/offline/release/app-offline-release.apk"
 
-cp -f "${FULL_APK}" "${ROOT}/releases/android/tokikey-android-full-v1.6.0.apk"
-cp -f "${OFFLINE_APK}" "${ROOT}/releases/android/tokikey-android-offline-v1.6.0.apk"
+cp -f "${FULL_APK}" "${ROOT}/releases/android/tokikey-android-full-v1.7.0.apk"
+cp -f "${OFFLINE_APK}" "${ROOT}/releases/android/tokikey-android-offline-v1.7.0.apk"
 
 echo "=== [3/3] Verifying APK permissions & sizes ==="
 AAPT2="${ANDROID_HOME}/build-tools/35.0.0/aapt2"
 echo "--- Full APK permissions ---"
-"${AAPT2}" dump permissions "${ROOT}/releases/android/tokikey-android-full-v1.6.0.apk"
+"${AAPT2}" dump permissions "${ROOT}/releases/android/tokikey-android-full-v1.7.0.apk"
 echo "--- Offline APK permissions (must have NO INTERNET) ---"
-"${AAPT2}" dump permissions "${ROOT}/releases/android/tokikey-android-offline-v1.6.0.apk"
-if "${AAPT2}" dump permissions "${ROOT}/releases/android/tokikey-android-offline-v1.6.0.apk" | grep -q "android.permission.INTERNET"; then
+"${AAPT2}" dump permissions "${ROOT}/releases/android/tokikey-android-offline-v1.7.0.apk"
+if "${AAPT2}" dump permissions "${ROOT}/releases/android/tokikey-android-offline-v1.7.0.apk" | grep -q "android.permission.INTERNET"; then
   echo "ERROR: Offline APK unexpectedly declares INTERNET permission!" >&2
   exit 1
 fi

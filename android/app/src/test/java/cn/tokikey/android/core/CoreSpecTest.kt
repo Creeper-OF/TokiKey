@@ -160,6 +160,15 @@ class CoreSpecTest {
         assertTrue(atomInfo.hasUpdate)
         assertEquals("1.6.0", atomInfo.latestVersion)
         assertEquals("https://hk.gh-proxy.com/https://github.com/Creeper-OF/TokiKey/releases/download/v1.6.0/tokikey-android-full-v1.6.0.apk", atomInfo.downloadUrl)
+
+        val notesWithSha = """
+            ### SHA-256 校验值
+            0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  tokikey-android-full-v1.7.0.apk
+        """.trimIndent()
+        assertEquals(
+            "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            cn.tokikey.android.data.ApkUpdateInstaller.extractExpectedSha256(notesWithSha, "tokikey-android-full-v1.7.0.apk"),
+        )
     }
 
     @Test

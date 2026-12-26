@@ -769,3 +769,17 @@ pub async fn check_for_updates(
 pub fn open_external_url(url: String) -> Result<(), String> {
     open_github_url(&url)
 }
+
+#[tauri::command]
+pub async fn download_and_install_update(
+    app: AppHandle,
+    download_url: String,
+    latest_version: String,
+    release_notes: String,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::self_update::download_and_hotswap(app, download_url, latest_version, release_notes)
+    })
+    .await
+    .map_err(|e| format!("自动更新任务异常: {e}"))?
+}

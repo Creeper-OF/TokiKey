@@ -111,7 +111,7 @@
 
 | 方法与路径 | 说明 |
 | :--- | :--- |
-| `GET /api/v1/health` | 健康检查，返回 `{ "ok": true, "service": "tokikey-server", "version": "1.6.0" }` |
+| `GET /api/v1/health` | 健康检查，返回 `{ "ok": true, "service": "tokikey-server", "version": "1.7.0" }` |
 | `GET /api/v1/time` | 返回服务端标准 UTC 时间 `{ "unix_ms": 1733580000000 }`，供客户端检测时钟漂移 |
 | `GET /api/v1/spaces/{space}/items?since={rev}` | 拉取 `server_rev > since` 的所有同步记录（增量拉取） |
 | `POST /api/v1/spaces/{space}/sync` | 批量推送本地变更并拉回远端增量（单次往返完成双向同步） |
